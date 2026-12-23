@@ -36,12 +36,12 @@ export default function UsernameBadge({ username, className }: UsernameBadgeProp
       title={copied ? "Copied!" : "Copy username"}
       aria-label={copied ? "Username copied" : `Copy username ${username}`}
       className={cn(
-        "group flex shrink-0 items-center gap-1.5 rounded-full border border-ms-line bg-ms-tint px-2.5 py-1.5 text-xs font-semibold text-ms-ink transition-colors hover:border-ms-line-strong hover:bg-ms-soft active:scale-[0.98]",
+        "group flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-ms-ink transition-colors hover:bg-ms-tint",
         className,
       )}
     >
-      <UserRound className="h-3.5 w-3.5 shrink-0 text-ms-navy" />
-      <span className="max-w-[140px] truncate font-mono sm:max-w-[200px]">@{username}</span>
+      <UserRound className="h-[18px] w-[18px] shrink-0 text-ms-ink2" />
+      <span className="min-w-0 flex-1 truncate text-left">@{username}</span>
       {copied ? (
         <Check className="h-3.5 w-3.5 shrink-0 text-ms-emerald" aria-hidden />
       ) : (

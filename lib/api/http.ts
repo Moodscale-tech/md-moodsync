@@ -1,5 +1,5 @@
 const DEFAULT_TIMEOUT_MS = 20_000;
-const MAX_CONCURRENT = 2;
+const MAX_CONCURRENT = 6;
 
 let activeRequests = 0;
 const waitQueue: Array<() => void> = [];

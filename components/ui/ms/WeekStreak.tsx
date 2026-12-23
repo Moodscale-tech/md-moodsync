@@ -1,63 +1,39 @@
-import { Check, Flame } from "lucide-react";
-import { MsCard } from "@/components/ui/ms/MsCard";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const DAYS = ["M", "T", "W", "T", "F", "S", "S"];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-interface WeekStreakProps {
-  checkins: boolean[];
-  className?: string;
-}
-
-export function WeekStreak({ checkins, className }: WeekStreakProps) {
-  const count = checkins.filter(Boolean).length;
-
+/** Monday-first row of the current week's check-ins. */
+export function WeekStreak({ checkins, className }: { checkins: boolean[]; className?: string }) {
+  const today = (new Date().getDay() + 6) % 7;
   return (
-    <MsCard elevated className={cn("overflow-hidden", className)}>
-      <div className="border-b border-ms-line bg-ms-tint/50 px-5 py-4">
-        <div className="flex items-center gap-3">
-          <span className="ms-icon-ring flex h-11 w-11 items-center justify-center rounded-xl bg-ms-amber-soft text-ms-amber">
-            <Flame size={20} />
-          </span>
-          <div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-3xl font-bold leading-none tracking-tight text-ms-ink">
-                {count}
-              </span>
-              <span className="text-sm font-semibold text-ms-ink2">days this week</span>
-            </div>
-            <p className="mt-1 text-xs text-ms-ink3">{count} of 7 days checked in</p>
-          </div>
-        </div>
-      </div>
-      <div className="px-5 py-4">
-        <div className="flex justify-between gap-1">
-          {DAYS.map((d, i) => {
-            const done = checkins[i];
-            return (
-              <div key={`${d}-${i}`} className="flex flex-1 flex-col items-center gap-1.5">
-                <span
-                  className={cn(
-                    "flex h-8 w-8 items-center justify-center rounded-xl text-[11px] font-bold transition-colors",
-                    done
-                      ? "bg-ms-navy text-white shadow-[0_2px_8px_rgba(30,58,95,0.25)]"
-                      : "border border-dashed border-ms-line-strong bg-ms-card text-ms-ink3",
-                  )}
-                >
-                  {done ? <Check size={14} /> : d}
-                </span>
-                <span className="text-[10px] font-semibold text-ms-ink3">{d}</span>
-              </div>
-            );
-          })}
-        </div>
-        <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-ms-soft">
-          <div
-            className="h-full rounded-full bg-ms-navy transition-all duration-500"
-            style={{ width: `${(count / 7) * 100}%` }}
-          />
-        </div>
-      </div>
-    </MsCard>
+    <ol className={cn("grid grid-cols-7 gap-1.5", className)}>
+      {DAYS.map((day, i) => {
+        const done = checkins[i];
+        const isToday = i === today;
+        return (
+          <li key={day} className="flex flex-col items-center gap-1.5">
+            <span
+              className={cn(
+                "flex h-9 w-9 items-center justify-center rounded-full border",
+                done
+                  ? "border-ms-navy bg-ms-navy text-white dark:text-slate-900"
+                  : isToday
+                    ? "border-ms-navy text-ms-navy"
+                    : "border-ms-line text-ms-ink3",
+              )}
+            >
+              {done ? (
+                <Check size={16} strokeWidth={2.5} aria-hidden />
+              ) : (
+                <span aria-hidden className={cn("h-1 w-1 rounded-full bg-current", i > today && "opacity-40")} />
+              )}
+              <span className="sr-only">{done ? "checked in" : "no check-in"}</span>
+            </span>
+            <span className={cn("text-xs", isToday ? "font-semibold text-ms-ink" : "text-ms-ink2")}>{day}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

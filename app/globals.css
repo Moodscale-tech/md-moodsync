@@ -4,46 +4,48 @@
 
 @layer base {
   :root {
-    --background: 210 40% 98%;
-    --foreground: 222 47% 11%;
+    /* v2 brand palette (same as the client app): paper #f8fbf9, ink #222a32, teal #177d80, mint #eff8f5, line #e4e9e6 */
+    --background: 140 23% 98%;
+    --foreground: 210 19% 16%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 210 19% 16%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 213 52% 24%;
+    --popover-foreground: 210 19% 16%;
+    --primary: 182 70% 30%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 204 94% 94%;
-    --accent-foreground: 213 52% 24%;
+    --secondary: 160 47% 95%;
+    --secondary-foreground: 210 19% 16%;
+    --muted: 150 20% 95%;
+    --muted-foreground: 207 10% 44%;
+    --accent: 160 47% 95%;
+    --accent-foreground: 182 70% 26%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 213 52% 24%;
+    --border: 144 11% 90%;
+    --input: 144 11% 88%;
+    --ring: 182 70% 30%;
     --radius: 0.75rem;
 
-    --ms-navy: #1e3a5f;
-    --ms-navy-dark: #152a45;
-    --ms-navy-rgb: 30 58 95;
-    --ms-navy-dark-rgb: 21 42 69;
-    --ms-mid-rgb: 45 90 139;
-    --ms-soft-rgb: 233 238 245;
-    --ms-sky-rgb: 14 165 233;
-    --ms-sky-soft-rgb: 240 249 255;
-    --ms-emerald-rgb: 16 185 129;
-    --ms-emerald-soft-rgb: 236 253 245;
-    --ms-amber-rgb: 217 119 6;
-    --ms-amber-soft-rgb: 255 251 235;
-    --ms-ink-rgb: 15 23 42;
-    --ms-ink2-rgb: 71 84 103;
-    --ms-ink3-rgb: 152 162 179;
-    --ms-line-rgb: 229 232 238;
-    --ms-line-strong-rgb: 207 214 224;
-    --ms-tint-rgb: 248 250 252;
-    --ms-bg-rgb: 247 248 250;
+    /* "navy" is the historical name of the primary brand colour: now v2 teal. */
+    --ms-navy: #177d80;
+    --ms-navy-dark: #11696c;
+    --ms-navy-rgb: 23 125 128;
+    --ms-navy-dark-rgb: 17 105 108;
+    --ms-mid-rgb: 25 135 139;
+    --ms-soft-rgb: 239 248 245;
+    --ms-sky-rgb: 38 134 176;
+    --ms-sky-soft-rgb: 237 247 253;
+    --ms-emerald-rgb: 0 150 82;
+    --ms-emerald-soft-rgb: 238 248 241;
+    --ms-amber-rgb: 196 112 10;
+    --ms-amber-soft-rgb: 255 248 233;
+    --ms-ink-rgb: 34 42 50;
+    --ms-ink2-rgb: 102 114 124;
+    --ms-ink3-rgb: 130 144 138;
+    --ms-line-rgb: 228 233 230;
+    --ms-line-strong-rgb: 201 222 217;
+    --ms-tint-rgb: 247 250 248;
+    --ms-bg-rgb: 248 251 249;
     --ms-card-rgb: 255 255 255;
   }
 
@@ -54,24 +56,25 @@
     --card-foreground: 213 31% 91%;
     --popover: 222 47% 13%;
     --popover-foreground: 213 31% 91%;
-    --primary: 213 52% 45%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 181 45% 52%;
+    --primary-foreground: 222 47% 11%;
     --secondary: 222 47% 17%;
     --secondary-foreground: 213 31% 91%;
     --muted: 222 47% 17%;
     --muted-foreground: 215 20% 65%;
-    --accent: 222 47% 17%;
-    --accent-foreground: 213 31% 91%;
+    --accent: 182 30% 18%;
+    --accent-foreground: 181 45% 75%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
     --border: 222 47% 20%;
     --input: 222 47% 20%;
-    --ring: 213 52% 45%;
+    --ring: 181 45% 52%;
 
-    --ms-navy-rgb: 91 143 196;
-    --ms-navy-dark-rgb: 56 114 176;
-    --ms-mid-rgb: 125 168 214;
-    --ms-soft-rgb: 30 41 59;
+    --ms-navy-rgb: 77 182 184;
+    --ms-navy-dark-rgb: 52 160 163;
+    --ms-mid-rgb: 110 200 200;
+    --ms-sky-rgb: 92 186 230;
+    --ms-soft-rgb: 32 64 72;
     --ms-sky-soft-rgb: 12 74 110;
     --ms-emerald-soft-rgb: 6 78 59;
     --ms-amber-soft-rgb: 69 26 3;
@@ -80,7 +83,7 @@
     --ms-ink3-rgb: 148 163 184;
     --ms-line-rgb: 51 65 85;
     --ms-line-strong-rgb: 71 85 105;
-    --ms-tint-rgb: 30 41 59;
+    --ms-tint-rgb: 41 53 70;
     --ms-bg-rgb: 17 24 39;
     --ms-card-rgb: 31 41 55;
   }
@@ -96,34 +99,33 @@
   }
   body {
     background-attachment: fixed;
+    font-family: var(--font-dm-sans), system-ui, sans-serif;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+  /* Landing-style headings: DM Sans, tight tracking */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-dm-sans), system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+  h1,
+  h2 {
+    letter-spacing: -0.03em;
+  }
+  ::selection {
+    background: rgb(23 125 128 / 0.18);
   }
 }
 
 .ms-canvas {
-  background:
-    radial-gradient(1200px 600px at 100% -10%, #f0f9ff 0%, rgba(240, 249, 255, 0) 60%),
-    #f7f8fa;
-  background-attachment: fixed;
-}
-.dark .ms-canvas {
-  background: linear-gradient(135deg, #111827 0%, #1f2937 50%, #111827 100%);
-  background-attachment: fixed;
+  background: rgb(var(--ms-bg-rgb));
 }
 
 @layer components {
-  .ms-card-accent {
-    @apply shadow-card transition-shadow hover:shadow-lift;
-  }
-
-  .ms-icon-ring {
-    box-shadow: inset 0 0 0 1px rgba(30, 58, 95, 0.06);
-  }
-
-  .ms-tip-list li {
-    @apply relative pl-4 text-ms-ink2 before:absolute before:left-0 before:top-[0.55em] before:h-1 before:w-1 before:rounded-full before:bg-ms-navy/40;
-    list-style: none;
-  }
-
   .ms-scroll-x {
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
@@ -134,53 +136,55 @@
   }
 }
 
-@layer components {
-  .mood-clock-modern {
-    @apply flex flex-col items-center gap-4;
-  }
-  .clock-container {
-    @apply relative mx-auto h-52 w-52 sm:h-56 sm:w-56;
-  }
-  .clock-svg-modern {
-    @apply h-full w-full drop-shadow-sm;
-  }
-  .clock-progress.pulse-animation {
-    animation: clock-pulse 1s ease-out;
-  }
-  .clock-hand {
-    transition: transform 0.8s cubic-bezier(0.23, 1, 0.32, 1);
-  }
-  .clock-center-mood {
-    @apply absolute inset-0 flex flex-col items-center justify-center text-center;
-  }
-  .clock-emoji {
-    @apply text-2xl;
-  }
-  .clock-label {
-    @apply text-sm font-semibold text-ms-navy;
-  }
-  .clock-time {
-    @apply text-xs text-ms-ink3;
-  }
-  .clock-legend-modern {
-    @apply flex flex-wrap items-center justify-center gap-3 text-xs text-ms-ink3;
-  }
-  .legend-item {
-    @apply flex items-center gap-1.5;
-  }
-  .legend-dot {
-    @apply h-2.5 w-2.5 rounded-full;
-  }
+/* Thin teal scrollbars, visible only while the pointer is over the scroll area.
+   The gutter width never changes, so content does not shift on hover.
+   The colour goes through a variable because Chrome does not repaint the thumb
+   for a plain ":hover::-webkit-scrollbar-thumb" rule. */
+* {
+  --scrollbar-thumb: transparent;
 }
 
-@keyframes clock-pulse {
-  0% {
-    opacity: 0.4;
+*:hover {
+  --scrollbar-thumb: rgb(23 125 128 / 0.35);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: var(--scrollbar-thumb);
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background: rgb(23 125 128 / 0.7);
+}
+
+/* Firefox has no ::-webkit-scrollbar. Chrome must not get these properties: they switch off the rules above. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
-  50% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

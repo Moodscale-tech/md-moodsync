@@ -9,8 +9,15 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { requireAuth, type RouteHandler } from "@/lib/server/http";
 import {
   ensureSpotifyAccessToken,
+  logSpotifyForbidden,
   refreshSpotifyToken,
+  spotifyFetch,
 } from "@/lib/server/spotify";
+
+const TOP_TRACKS_URL =
+  "https://api.spotify.com/v1/me/top/tracks?limit=20&time_range=short_term";
+const RECENT_TRACKS_URL =
+  "https://api.spotify.com/v1/me/player/recently-played?limit=20";
 
 export const getRecs: RouteHandler = async (request) => {
   const auth = await requireAuth(request);
@@ -36,47 +43,58 @@ export const getRecs: RouteHandler = async (request) => {
       });
     }
 
-    let accessToken = user.spotify_access_token;
+    const tokenExpired = () =>
+      Response.json({
+        recommendations: [],
+        status: "token_expired",
+        message: "Your Spotify session expired. Reconnect to refresh recommendations.",
+      });
+
     const ensured = await ensureSpotifyAccessToken(userId, user);
-    accessToken = ensured.token;
-    if (ensured.needsReconnect && !accessToken) {
+    let accessToken = ensured.token;
+    if (!accessToken) return tokenExpired();
+
+    const fetchTracks = (token: string) =>
+      Promise.all([
+        spotifyFetch(TOP_TRACKS_URL, token),
+        spotifyFetch(RECENT_TRACKS_URL, token),
+      ]);
+
+    const checkinQuery = db
+      .from("mood_checkins")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const [firstTry, { data: latestCheckin }] = await Promise.all([
+      fetchTracks(accessToken),
+      checkinQuery,
+    ]);
+    let [topRes, recentRes] = firstTry;
+
+    if (topRes.status === 401) {
+      accessToken = await refreshSpotifyToken(userId);
+      if (!accessToken) return tokenExpired();
+      [topRes, recentRes] = await fetchTracks(accessToken);
+      if (topRes.status === 401) return tokenExpired();
+    }
+
+    if (topRes.status === 403) {
+      await logSpotifyForbidden("top tracks", topRes);
       return Response.json({
         recommendations: [],
-        status: "token_expired",
-        message: "Your Spotify session expired. Reconnect to refresh recommendations.",
+        status: "unavailable",
+        message:
+          "Spotify isn't sharing listening data with MoodSync at the moment. Reconnecting won't help. Your music will come back once Spotify allows it again.",
       });
     }
 
-    let topTracks: { items?: unknown[] } = { items: [] };
-    let topRes = await fetch(
-      "https://api.spotify.com/v1/me/top/tracks?limit=20&time_range=short_term",
-      { headers: { Authorization: `Bearer ${accessToken}` } },
-    );
-    if (topRes.status === 401) {
-      const refreshed = await refreshSpotifyToken(userId);
-      if (refreshed) {
-        accessToken = refreshed;
-        topRes = await fetch(
-          "https://api.spotify.com/v1/me/top/tracks?limit=20&time_range=short_term",
-          { headers: { Authorization: `Bearer ${accessToken}` } },
-        );
-      }
-    }
-    if (topRes.status === 401) {
-      return Response.json({
-        recommendations: [],
-        status: "token_expired",
-        message: "Your Spotify session expired. Reconnect to refresh recommendations.",
-      });
-    }
-    if (topRes.ok) topTracks = await topRes.json();
-
-    let recentTracks: { items?: { track?: unknown }[] } = { items: [] };
-    const recentRes = await fetch(
-      "https://api.spotify.com/v1/me/player/recently-played?limit=20",
-      { headers: { Authorization: `Bearer ${accessToken}` } },
-    );
-    if (recentRes.ok) recentTracks = await recentRes.json();
+    const topTracks: { items?: unknown[] } = topRes.ok ? await topRes.json() : {};
+    const recentTracks: { items?: { track?: unknown }[] } = recentRes.ok
+      ? await recentRes.json()
+      : {};
 
     const combined = [
       ...(topTracks.items || []),
@@ -102,19 +120,11 @@ export const getRecs: RouteHandler = async (request) => {
         recommendations: [],
         status: "no_history",
         message:
-          "No listening history yet. Play a few tracks on Spotify and check back — we'll learn your taste quickly.",
+          "Play a few songs on Spotify, then check back here.",
       });
     }
 
     const shuffled = deduped.sort(() => Math.random() - 0.5).slice(0, 12);
-
-    const { data: latestCheckin } = await db
-      .from("mood_checkins")
-      .select("*")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
 
     const latest = latestCheckin ? enrichCheckin(latestCheckin) : null;
     const moods = latest?.mood_labels?.length

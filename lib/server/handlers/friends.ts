@@ -169,25 +169,31 @@ export const getFriendMoodTrend: RouteHandler = async (request, ctx) => {
   const userId = auth.user.userId;
   const friendId = ctx.params.friendId;
 
-  const { data: a } = await db
-    .from("mood_follows")
-    .select("follower_id")
-    .eq("follower_id", userId)
-    .eq("following_id", friendId)
-    .eq("status", "accepted")
-    .maybeSingle();
+  const follows = (follower: string, following: string) =>
+    db
+      .from("mood_follows")
+      .select("follower_id")
+      .eq("follower_id", follower)
+      .eq("following_id", following)
+      .eq("status", "accepted")
+      .maybeSingle();
 
-  const { data: b } = await db
-    .from("mood_follows")
-    .select("follower_id")
-    .eq("follower_id", friendId)
-    .eq("following_id", userId)
-    .eq("status", "accepted")
-    .maybeSingle();
+  const [{ data: a }, { data: b }, { data: friend }] = await Promise.all([
+    follows(userId, friendId),
+    follows(friendId, userId),
+    db
+      .from("moodsync_profiles")
+      .select("share_trends")
+      .eq("user_id", friendId)
+      .maybeSingle(),
+  ]);
 
   if (!a || !b) {
     return Response.json({ error: "Not mutual friends" }, { status: 403 });
   }
+
+  // Same empty answer as "no data", so it doesn't reveal the friend's setting.
+  if (friend?.share_trends !== true) return Response.json([]);
 
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const { data: snapshots } = await db

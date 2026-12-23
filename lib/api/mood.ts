@@ -4,10 +4,13 @@ import { fetchWithAuth } from "./http";
 export interface MoodSyncData {
   error?: string;
   moodScore?: number;
+  /** False when the score is only the neutral default (nothing measured yet). */
+  hasSignals?: boolean;
   integrations?: {
     spotify: boolean;
     googleFit: boolean;
     spotifyNeedsReconnect?: boolean;
+    spotifyUnavailable?: boolean;
     googleNeedsReconnect?: boolean;
   };
   track?: {

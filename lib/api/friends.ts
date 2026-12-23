@@ -10,7 +10,7 @@ export interface FriendsSummary {
 export interface FriendUser {
   id: string | number;
   username: string;
-  last_mood?: string;
+  last_mood?: string | null;
 }
 
 export interface MoodTrendPoint {

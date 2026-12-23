@@ -23,19 +23,20 @@ export const getPersonalityInsights: RouteHandler = async (request) => {
   const userId = auth.user.userId;
   const db = getSupabaseAdmin();
 
-  const { data: snapshots } = await db
-    .from("mood_snapshots")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(100);
-
-  const { data: checkins } = await db
-    .from("mood_checkins")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(50);
+  const [{ data: snapshots }, { data: checkins }] = await Promise.all([
+    db
+      .from("mood_snapshots")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    db
+      .from("mood_checkins")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
 
   const checkinCount = (checkins || []).length;
   const snapshotCount = (snapshots || []).length;
@@ -101,7 +102,7 @@ Return only JSON: { ocean: {O,C,E,A,N}, mbti: {type, confidence, axes: {IE, NS, 
     ${JSON.stringify(fitnessPatterns(snapshots || []), null, 2)}
     `;
 
-    const response = await generateWithRetry(prompt);
+    const response = await generateWithRetry(prompt, 1);
     const personality = extractJson(response.text()) as {
       ocean?: Record<string, number>;
       mbti?: { type?: string };

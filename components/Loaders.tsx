@@ -12,12 +12,12 @@ export function BrandLoader({ message }: { message?: string }) {
         alt="MoodScale"
         width={160}
         height={40}
-        className="h-9 w-auto animate-pulse"
+        className="h-9 w-auto dark:rounded-md dark:bg-white dark:px-2 dark:py-1"
         priority
       />
-      <Spinner className="h-10 w-10 border-4" />
+      <Spinner className="h-7 w-7 border-[3px]" />
       {message && (
-        <p className="text-sm text-muted-foreground">{message}</p>
+        <p className="text-sm text-ms-ink2">{message}</p>
       )}
     </div>
   );

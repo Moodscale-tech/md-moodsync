@@ -7,8 +7,8 @@ import FriendsScreen from "@/screens/FriendsScreen";
 import InsightsScreen from "@/screens/InsightsScreen";
 import RecsScreen from "@/screens/RecsScreen";
 import CheckInModal from "@/components/CheckInModal";
-import NavBar from "@/components/NavBar";
-import TopBar from "@/components/TopBar";
+import AppShell from "@/components/AppShell";
+import type { ScreenId } from "@/components/NavBar";
 import Login from "@/components/Login";
 import { NoticeProvider, useNotice } from "@/components/notice-provider";
 import { QueryProvider } from "@/components/query-provider";
@@ -20,14 +20,11 @@ import { markPostOAuthReturn } from "@/lib/api/sessionFlags";
 import {
   useCheckins,
   useInvalidateCheckins,
-  useLatestCheckin,
   usePrefetchAppData,
   prefetchScreenData,
   queryKeys,
 } from "@/lib/hooks/queries";
 import { useQueryClient } from "@tanstack/react-query";
-
-type ScreenId = "today" | "forecast" | "friends" | "insights" | "recs";
 
 const SCREEN_IDS: ScreenId[] = [
   "today",
@@ -36,6 +33,21 @@ const SCREEN_IDS: ScreenId[] = [
   "insights",
   "recs",
 ];
+
+const NO_CHECKINS: Checkin[] = [];
+
+const SPOTIFY_ERRORS: Record<string, [title: string, message: string]> = {
+  cancelled: ["Spotify not connected", "You closed the Spotify permission page. You can connect anytime."],
+  expired: ["That took a little too long", "Please try connecting Spotify again."],
+  not_allowed: [
+    "This Spotify account isn't enabled yet",
+    "MoodSync has to add it on Spotify first. Please contact MoodScale support.",
+  ],
+  unavailable: [
+    "Spotify isn't available right now",
+    "Your account is fine. Spotify isn't accepting requests from MoodSync at the moment, so please try again later.",
+  ],
+};
 
 function getStartOfWeek(date = new Date()): Date {
   const start = new Date(date);
@@ -95,8 +107,12 @@ function MoodSyncShell() {
   const [authReady, setAuthReady] = useState(false);
   const shownConnectNotice = useRef(false);
 
-  const { data: checkinsList = [] } = useCheckins(isLoggedIn);
-  const { data: latestCheckin, isFetched: latestCheckinReady } = useLatestCheckin(isLoggedIn);
+  const {
+    data: checkinsList = NO_CHECKINS,
+    isPending: checkinsLoading,
+    isSuccess: checkinsReady,
+  } = useCheckins(isLoggedIn);
+  const latestCheckin = checkinsList[0] ?? null;
 
   useLayoutEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -128,10 +144,17 @@ function MoodSyncShell() {
   );
 
   const screens: Record<ScreenId, React.ReactNode> = {
-    today: <TodayScreen checkins={checkins} latest={latestCheckin ?? null} />,
+    today: (
+      <TodayScreen
+        week={checkins}
+        checkins={checkinsList}
+        checkinsLoading={checkinsLoading}
+        onCheckIn={() => setCheckInOpen(true)}
+      />
+    ),
     forecast: <ForecastScreen />,
     friends: <FriendsScreen />,
-    insights: <InsightsScreen />,
+    insights: <InsightsScreen onCheckIn={() => setCheckInOpen(true)} />,
     recs: <RecsScreen />,
   };
 
@@ -154,8 +177,8 @@ function MoodSyncShell() {
     } catch (err) {
       console.error(err);
       notice.error(
-        "Check-in failed",
-        err instanceof Error ? err.message : "Please try again in a moment.",
+        "Couldn't save your check-in",
+        "Your answers are still here. Please try again.",
       );
       throw err;
     }
@@ -172,10 +195,11 @@ function MoodSyncShell() {
     const connected = params.get("connected");
     if (params.get("error") === "spotify") {
       shownConnectNotice.current = true;
-      notice.error(
-        "Spotify connect failed",
-        "Could not finish Spotify login. Please try connecting again.",
-      );
+      const [title, message] = SPOTIFY_ERRORS[params.get("reason") ?? ""] ?? [
+        "Couldn't connect Spotify",
+        "Something went wrong while signing in to Spotify. Please try again.",
+      ];
+      notice.error(title, message);
       window.history.replaceState({}, "", "/");
       return;
     }
@@ -202,7 +226,7 @@ function MoodSyncShell() {
         } catch {
           notice.error(
             "Spotify connect incomplete",
-            "Could not verify Spotify — please try connecting again.",
+            "We couldn't confirm Spotify. Please try connecting again.",
           );
         }
       })();
@@ -230,7 +254,7 @@ function MoodSyncShell() {
         } catch {
           notice.error(
             "Google Health connect incomplete",
-            "Could not verify Google Health — please try again.",
+            "We couldn't confirm Google Health. Please try again.",
           );
         }
       })();
@@ -238,17 +262,17 @@ function MoodSyncShell() {
   }, [notice, queryClient]);
 
   useEffect(() => {
-    if (!isLoggedIn || !latestCheckinReady || checkInPrompted) return;
+    if (!isLoggedIn || !checkinsReady || checkInPrompted) return;
     if (wasCheckinPromptHandledToday()) {
       setCheckInPrompted(true);
       return;
     }
-    if (shouldPromptCheckIn(latestCheckin ?? null)) {
+    if (shouldPromptCheckIn(latestCheckin)) {
       setCheckInOpen(true);
       markCheckinPromptHandledToday();
     }
     setCheckInPrompted(true);
-  }, [isLoggedIn, latestCheckin, latestCheckinReady, checkInPrompted]);
+  }, [isLoggedIn, latestCheckin, checkinsReady, checkInPrompted]);
 
   const handleCheckInOpenChange = (open: boolean) => {
     setCheckInOpen(open);
@@ -266,36 +290,23 @@ function MoodSyncShell() {
   }
 
   return (
-    <div className="ms-canvas relative flex h-dvh flex-col overflow-hidden">
-      <header className="z-30 shrink-0 border-b border-ms-line bg-ms-card/80 px-4 py-3 backdrop-blur-md md:px-6 md:py-4">
-        <TopBar onCheckIn={() => setCheckInOpen(true)} />
-      </header>
-
-      <div className="flex min-h-0 flex-1 gap-5 overflow-hidden px-4 pb-20 pt-6 md:gap-6 md:px-6 md:pb-6 md:pt-8">
-        <aside className="hidden h-full w-[236px] shrink-0 md:block">
-          <NavBar variant="desktop" active={activeScreen} onChange={setActiveScreen} />
-        </aside>
-        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
-          <div className="pb-6">
-            {SCREEN_IDS.map((id) =>
-              mountedScreens.has(id) ? (
-                <div key={id} className={activeScreen === id ? "block" : "hidden"}>
-                  {screens[id]}
-                </div>
-              ) : null,
-            )}
-          </div>
-        </main>
-      </div>
-      <NavBar variant="mobile" active={activeScreen} onChange={setActiveScreen} />
+    <>
+      <AppShell active={activeScreen} onNavigate={setActiveScreen} onCheckIn={() => setCheckInOpen(true)}>
+        {SCREEN_IDS.map((id) =>
+          mountedScreens.has(id) ? (
+            <div key={id} hidden={activeScreen !== id}>
+              {screens[id]}
+            </div>
+          ) : null,
+        )}
+      </AppShell>
 
       <CheckInModal
         open={checkInOpen}
         onOpenChange={handleCheckInOpenChange}
         onSave={handleCheckinSave}
-        checkins={checkins}
       />
-    </div>
+    </>
   );
 }
 

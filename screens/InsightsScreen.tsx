@@ -1,289 +1,185 @@
 "use client";
 
-import { Brain, Sparkles } from "lucide-react";
-import { InsightsPageSkeleton } from "@/components/Skeletons";
+import { Brain } from "lucide-react";
+import { InsightsSkeleton } from "@/components/Skeletons";
 import { EmptyState } from "@/components/EmptyState";
 import { MsCard, MsCardHeader } from "@/components/ui/ms/MsCard";
-import { MsPill } from "@/components/ui/ms/MsPill";
 import { MsProgress } from "@/components/ui/ms/MsProgress";
 import { PageHeader } from "@/components/ui/ms/PageHeader";
-import { useCheckins, usePersonality } from "@/lib/hooks/queries";
-import { getCheckinMoods } from "@/lib/checkinMoods";
+import { usePersonality } from "@/lib/hooks/queries";
+import { moodColor } from "@/lib/moodColors";
 import { formatMoodLabel } from "@/lib/utils";
 
-const OCEAN_TRAITS = [
-  { key: "O" as const, name: "Openness", short: "Open" },
-  { key: "C" as const, name: "Conscientiousness", short: "Discipline" },
-  { key: "E" as const, name: "Extraversion", short: "Social" },
-  { key: "A" as const, name: "Agreeableness", short: "Warmth" },
-  { key: "N" as const, name: "Neuroticism", short: "Sensitivity" },
+const TRAITS = [
+  { key: "O", name: "Openness", hint: "Curiosity and new ideas" },
+  { key: "C", name: "Conscientiousness", hint: "Planning and follow-through" },
+  { key: "E", name: "Extraversion", hint: "Energy from other people" },
+  { key: "A", name: "Agreeableness", hint: "Warmth and cooperation" },
+  { key: "N", name: "Sensitivity", hint: "How strongly stress is felt" },
 ] as const;
 
-function MiniGauge({ value, label }: { value: number; label: string }) {
-  const v = Math.max(0, Math.min(100, value));
-  const dash = 2 * Math.PI * 28;
-  return (
-    <div className="flex flex-col items-center">
-      <div className="relative h-14 w-14 sm:h-16 sm:w-16">
-        <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
-          <circle cx="32" cy="32" r="28" fill="none" className="stroke-ms-soft" strokeWidth="5" />
-          <circle
-            cx="32"
-            cy="32"
-            r="28"
-            fill="none"
-            className="stroke-ms-navy"
-            strokeWidth="5"
-            strokeLinecap="round"
-            strokeDasharray={dash}
-            strokeDashoffset={dash * (1 - v / 100)}
+const clamp = (n: number) => Math.round(Math.max(0, Math.min(100, n)));
+
+export default function InsightsScreen({ onCheckIn }: { onCheckIn: () => void }) {
+  const { data, isPending, isError, refetch } = usePersonality();
+
+  if (!data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Insights" subtitle="Patterns in how you've been feeling" />
+        {isPending && !isError ? (
+          <InsightsSkeleton />
+        ) : (
+          <EmptyState
+            icon={<Brain className="h-5 w-5" />}
+            title="Couldn't load your insights"
+            description="Please try again in a moment."
+            action={{ label: "Try again", onClick: () => void refetch() }}
           />
-        </svg>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-sm font-bold text-ms-ink">{v}</span>
-        </div>
+        )}
       </div>
-      <span className="mt-1 text-[10px] font-semibold text-ms-ink3">{label}</span>
-    </div>
-  );
-}
-
-function TraitRow({
-  letter,
-  name,
-  value,
-}: {
-  letter: string;
-  name: string;
-  value: number;
-}) {
-  return (
-    <div className="flex items-center gap-3 py-2.5">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-ms-soft text-xs font-bold text-ms-navy">
-        {letter}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-medium text-ms-ink">{name}</span>
-          <span className="shrink-0 text-sm font-bold tabular-nums text-ms-navy">{value}</span>
-        </div>
-        <MsProgress value={value} className="mt-1.5" />
-      </div>
-    </div>
-  );
-}
-
-export default function InsightsScreen() {
-  const { data: personality, isPending, isError, refetch } = usePersonality();
-  const { data: checkins = [] } = useCheckins();
-
-  if (isPending && !personality) {
-    return <InsightsPageSkeleton />;
-  }
-
-  if (isError && !personality) {
-    return (
-      <EmptyState
-        icon={<Brain className="h-[17px] w-[17px]" />}
-        title="Couldn't load insights"
-        description="Please try again in a moment."
-        action={{ label: "Try again", onClick: () => void refetch() }}
-      />
     );
   }
 
-  const source = personality?.source ?? "insufficient";
-  const checkinCount = personality?.checkinCount ?? checkins.length;
-  const ocean = personality?.ocean;
-  const mbti = personality?.mbti;
-  const axes = mbti?.axes;
-  const moodPattern =
-    personality?.moodPattern && personality.moodPattern.length > 0
-      ? personality.moodPattern
-      : localMoodPattern(checkins);
-  const maxMood = Math.max(1, ...moodPattern.map((m) => m.count));
-  const insightCards = personality?.insights?.length ? personality.insights : [];
-  const topTrait = ocean
-    ? OCEAN_TRAITS.reduce((best, t) =>
-        (ocean[t.key] ?? 0) > (ocean[best.key] ?? 0) ? t : best,
-      )
-    : null;
+  const count = data.checkinCount ?? 0;
+  const isAi = data.source === "ai";
 
-  const qualityLabel =
-    source === "ai"
-      ? "From your music, fitness, and check-ins"
-      : source === "heuristic"
-        ? "A sketch from your check-ins while the full model is offline"
-        : checkinCount === 0
-          ? "Check in to start a personal read"
-          : `Early read · ${checkinCount} check-in${checkinCount === 1 ? "" : "s"}`;
-
-  if (checkinCount === 0 && source !== "ai") {
+  if (count === 0 && !isAi) {
     return (
-      <div className="space-y-4">
-        <PageHeader
-          eyebrow="Insights"
-          title="Personality insights"
-          subtitle={qualityLabel}
-          icon={<Brain className="h-5 w-5" />}
-          compact
-        />
+      <div className="space-y-6">
+        <PageHeader title="Insights" subtitle="Patterns in how you've been feeling" />
         <EmptyState
-          icon={<Sparkles className="h-[17px] w-[17px]" />}
-          title="No check-ins yet"
-          description="Log how you feel for a few days. Insights use your moods — we won't invent an MBTI type to fill the page."
+          icon={<Brain className="h-5 w-5" />}
+          title="Insights start with your check-ins"
+          description="Log how you feel for a few days and you'll see your mood mix and personality traits here."
+          action={{ label: "Check in now", onClick: onCheckIn }}
         />
       </div>
     );
   }
 
+  const moods = data.moodPattern ?? [];
+  const totalMoods = moods.reduce((n, m) => n + m.count, 0);
+  const { ocean, mbti } = data;
+  const axes = mbti?.axes;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader
-        eyebrow="Insights"
-        title="Personality insights"
-        subtitle={qualityLabel}
-        icon={<Brain className="h-5 w-5" />}
-        compact
-        actions={
-          <div className="flex flex-wrap gap-1.5">
-            <MsPill tone="brand">{checkinCount} check-ins</MsPill>
-            {topTrait ? (
-              <MsPill tone="neutral">Strongest · {topTrait.short}</MsPill>
-            ) : null}
-            {moodPattern[0] ? (
-              <MsPill tone="neutral">Top mood · {formatMoodLabel(moodPattern[0].label)}</MsPill>
-            ) : null}
-          </div>
-        }
+        title="Insights"
+        subtitle={`Based on ${count} check-in${count === 1 ? "" : "s"}. An estimate, not a clinical assessment.`}
       />
 
-      {source !== "ai" && (
-        <p className="rounded-xl border border-ms-line bg-ms-tint px-4 py-3 text-xs leading-relaxed text-ms-ink2 sm:text-sm">
-          {source === "insufficient"
-            ? "Light trait sketch from your moods. A fuller read needs about five check-ins."
-            : "Mood-based sketch — not a clinical profile."}
+      {!isAi && (
+        <p className="rounded-xl bg-ms-soft px-4 py-3 text-sm leading-relaxed text-ms-ink">
+          {data.source === "insufficient"
+            ? "This is an early sketch. You'll get a fuller read after five check-ins."
+            : "The full read isn't available right now, so this is a sketch from your moods alone."}
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         {ocean && (
-          <MsCard elevated className="overflow-hidden">
-            <MsCardHeader
-              title="Big Five"
-              meta={source === "ai" ? "AI + signals" : "From check-ins"}
-              icon={<Brain size={16} />}
-              compact
-            />
-            <div className="flex justify-between gap-1 overflow-x-auto border-b border-ms-line bg-ms-tint/40 px-4 py-3 ms-scroll-x sm:px-5">
-              {OCEAN_TRAITS.map((trait) => (
-                <MiniGauge
-                  key={trait.key}
-                  value={Math.max(0, Math.min(100, ocean[trait.key] ?? 0))}
-                  label={trait.key}
-                />
-              ))}
-            </div>
-            <div className="divide-y divide-ms-line px-4 py-1 sm:px-5">
-              {OCEAN_TRAITS.map((trait) => (
-                <TraitRow
-                  key={trait.key}
-                  letter={trait.key}
-                  name={trait.name}
-                  value={Math.max(0, Math.min(100, ocean[trait.key] ?? 0))}
-                />
-              ))}
-            </div>
+          <MsCard>
+            <MsCardHeader title="Personality traits" meta="The Big Five, each out of 100" />
+            <dl className="space-y-5 p-5">
+              {TRAITS.map((trait) => {
+                const value = clamp(ocean[trait.key] ?? 0);
+                return (
+                  <div key={trait.key}>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="text-sm font-medium text-ms-ink">
+                        {trait.name}
+                        <span className="ml-2 hidden font-normal text-ms-ink2 sm:inline">{trait.hint}</span>
+                      </dt>
+                      <dd className="text-sm font-semibold tabular-nums text-ms-ink">{value}</dd>
+                    </div>
+                    <MsProgress value={value} className="mt-2" />
+                  </div>
+                );
+              })}
+            </dl>
           </MsCard>
         )}
 
-        {moodPattern.length > 0 && (
-          <MsCard elevated className="overflow-hidden">
-            <MsCardHeader
-              title="Mood mix"
-              meta={`${moodPattern.reduce((n, m) => n + m.count, 0)} logged`}
-              icon={<Sparkles size={16} />}
-              compact
-            />
-            <div className="space-y-3 px-4 py-4 sm:px-5">
-              {moodPattern.slice(0, 5).map((row) => (
-                <div key={row.label}>
-                  <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
-                    <span className="truncate font-medium capitalize text-ms-ink">
-                      {formatMoodLabel(row.label)}
-                    </span>
-                    <span className="shrink-0 text-xs font-semibold text-ms-ink3">{row.count}×</span>
-                  </div>
-                  <MsProgress value={(row.count / maxMood) * 100} />
+        <div className="space-y-6">
+          {moods.length > 0 && (
+            <MsCard>
+              <MsCardHeader title="Mood mix" meta={`${totalMoods} mood${totalMoods === 1 ? "" : "s"} logged`} />
+              <div className="p-5">
+                <div aria-hidden className="flex h-3 gap-0.5 overflow-hidden rounded-full">
+                  {moods.map((m) => (
+                    <span key={m.label} style={{ flexGrow: m.count, backgroundColor: moodColor(m.label) }} />
+                  ))}
                 </div>
-              ))}
-            </div>
-          </MsCard>
-        )}
+                <ul className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3">
+                  {moods.map((m) => (
+                    <li key={m.label} className="flex items-center gap-2.5 text-sm">
+                      <span
+                        aria-hidden
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: moodColor(m.label) }}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-ms-ink">{formatMoodLabel(m.label)}</span>
+                      <span className="tabular-nums text-ms-ink2">{Math.round((m.count / totalMoods) * 100)}%</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </MsCard>
+          )}
+
+          {isAi && mbti?.type && (
+            <MsCard>
+              <MsCardHeader title="Personality type" meta={`${Math.round(mbti.confidence)}% confidence`} />
+              <div className="p-5">
+                <p className="text-3xl font-semibold tracking-tight text-ms-ink">{mbti.type}</p>
+                {axes && (
+                  <div className="mt-5 space-y-4">
+                    {[
+                      ["Introvert", "Extravert", axes.IE],
+                      ["Intuitive", "Sensing", axes.NS],
+                      ["Thinking", "Feeling", axes.TF],
+                      ["Judging", "Perceiving", axes.JP],
+                    ].map(([left, right, value]) => (
+                      <div key={String(left)}>
+                        <div className="flex justify-between text-xs text-ms-ink2">
+                          <span>{left}</span>
+                          <span>{right}</span>
+                        </div>
+                        <div
+                          role="img"
+                          aria-label={`${clamp(Number(value))}% towards ${right}`}
+                          className="relative mt-2 h-1.5 rounded-full bg-ms-line"
+                        >
+                          <span
+                            className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ms-card bg-ms-navy"
+                            style={{ left: `${Math.min(97, Math.max(3, Number(value)))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </MsCard>
+          )}
+        </div>
       </div>
 
-      {mbti?.type && source === "ai" && (
-        <MsCard elevated>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ms-line bg-ms-tint/40 px-4 py-4 sm:px-5">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-ms-ink3">
-                MBTI estimate
-              </p>
-              <p className="text-3xl font-bold tracking-tight text-ms-ink">{mbti.type}</p>
-            </div>
-            <MsPill tone="brand">{mbti.confidence}% confidence</MsPill>
-          </div>
-          {axes && (
-            <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
-              {[
-                { left: "I", right: "E", value: axes.IE },
-                { left: "N", right: "S", value: axes.NS },
-                { left: "T", right: "F", value: axes.TF },
-                { left: "J", right: "P", value: axes.JP },
-              ].map((row) => (
-                <div key={row.left} className="rounded-lg border border-ms-line bg-ms-tint/30 px-3 py-2.5">
-                  <div className="mb-1.5 flex justify-between text-[10px] font-semibold text-ms-ink3">
-                    <span>{row.left}</span>
-                    <span>{row.right}</span>
-                  </div>
-                  <MsProgress value={row.value} />
-                </div>
-              ))}
-            </div>
-          )}
+      {(data.insights?.length ?? 0) > 0 && (
+        <MsCard>
+          <MsCardHeader title="What we noticed" />
+          <ul className="divide-y divide-ms-line px-5 pb-2">
+            {data.insights?.map((item, i) => (
+              <li key={`${item.head}-${i}`} className="grid gap-1 py-4 md:grid-cols-[220px_1fr] md:gap-6">
+                <h3 className="text-sm font-semibold tracking-normal text-ms-ink">{item.head}</h3>
+                <p className="max-w-[70ch] text-sm leading-relaxed text-ms-ink2">{item.body}</p>
+              </li>
+            ))}
+          </ul>
         </MsCard>
       )}
-
-      {insightCards.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {insightCards.map((insight, idx) => (
-            <MsCard key={`${insight.head}-${idx}`} interactive>
-              <div className="border-b border-ms-line bg-ms-soft/50 px-4 py-3">
-                <h3 className="text-sm font-semibold text-ms-ink">{insight.head}</h3>
-              </div>
-              <p className="p-4 text-sm leading-relaxed text-ms-ink2">{insight.body}</p>
-            </MsCard>
-          ))}
-        </div>
-      )}
-
-      <p className="text-[11px] text-ms-ink3">
-        Estimates from MoodSync data — not a clinical assessment.
-      </p>
     </div>
   );
-}
-
-function localMoodPattern(checkins: { mood_label?: string; note?: string; mood_labels?: string[] }[]) {
-  const counts = new Map<string, number>();
-  checkins.forEach((c) => {
-    const labels = getCheckinMoods(c)
-      .split(",")
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-    labels.forEach((label) => counts.set(label, (counts.get(label) || 0) + 1));
-  });
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([label, count]) => ({ label, count }));
 }

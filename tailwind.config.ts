@@ -10,8 +10,15 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["var(--font-geist-sans)", "system-ui", "sans-serif"],
-        heading: ["var(--font-geist-sans)", "system-ui", "sans-serif"],
+        // DM Sans is the brand typeface everywhere (same as the client site)
+        sans: ["var(--font-dm-sans)", "system-ui", "sans-serif"],
+        heading: ["var(--font-dm-sans)", "system-ui", "sans-serif"],
+        dm: ["var(--font-dm-sans)", "system-ui", "sans-serif"],
+      },
+      backgroundImage: {
+        // Seven-colour band from the MoodScale logo
+        spectrum:
+          "linear-gradient(90deg,#8d65ea 0% 14.28%,#36b3fd 14.28% 28.56%,#08acb5 28.56% 42.84%,#00bf63 42.84% 57.12%,#ffde59 57.12% 71.4%,#ffbd59 71.4% 85.68%,#ff3131 85.68%)",
       },
       colors: {
         background: "hsl(var(--background))",
@@ -47,10 +54,54 @@ export default {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
+        // "navy" is the historical name of the primary brand colour: now brand teal
         navy: {
-          DEFAULT: "#1E3A5F",
-          dark: "#152A45",
-          mid: "#2D5A8B",
+          DEFAULT: "#177d80",
+          dark: "#11696c",
+          mid: "#19878b",
+        },
+        // Teal brand scale built around v2-teal (#177d80); 600 = v2-teal, 700 = v2-teal-dark
+        brand: {
+          50: "#eff8f6",
+          100: "#dcefeb",
+          200: "#bce0da",
+          300: "#8ec9c3",
+          400: "#4faaa9",
+          500: "#19878b",
+          600: "#177d80",
+          700: "#11696c",
+          800: "#135557",
+          900: "#154548",
+          950: "#0b2b2d",
+        },
+        // Spectrum colours from the MoodScale logo
+        sp: {
+          violet: "#8d65ea",
+          blue: "#36b3fd",
+          teal: "#08acb5",
+          green: "#00bf63",
+          yellow: "#ffde59",
+          orange: "#ffbd59",
+          red: "#ff3131",
+        },
+        // v2 landing page ("The colour of you")
+        v2: {
+          teal: "#177d80",
+          "teal-dark": "#11696c",
+          accent: "#19878b",
+          deep: "#253b3d",
+          forest: "#163f3a",
+          ink: "#222a32",
+          muted: "#66727c",
+          soft: "#82908a",
+          line: "#e4e9e6",
+          paper: "#fdfefd",
+          mint: "#eff8f5",
+          aqua: "#eff8f7",
+          cream: "#fff8e9",
+          lilac: "#f4f0fb",
+          sky: "#edf7fd",
+          sage: "#eef8f1",
         },
         ms: {
           navy: "rgb(var(--ms-navy-rgb) / <alpha-value>)",

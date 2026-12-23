@@ -22,12 +22,12 @@ export default function Login(_props: LoginProps) {
             alt="MoodScale"
             width={160}
             height={40}
-            className="mx-auto h-9 w-auto"
+            className="mx-auto h-9 w-auto dark:rounded-md dark:bg-white dark:px-2 dark:py-1"
             priority
           />
-          <h1 className="text-2xl font-bold tracking-tight text-ms-ink">MoodSync</h1>
+          <h1 className="pt-4 text-2xl font-semibold text-ms-ink">Welcome to MoodSync</h1>
           <p className="text-sm text-ms-ink2">
-            Sign in through MoodScale to continue. Your account syncs automatically.
+            Use your MoodScale account to continue.
           </p>
         </div>
         <div className="flex justify-center px-6 pb-8">

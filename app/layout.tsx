@@ -1,15 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Geist } from "next/font/google";
 import "./globals.css";
-
-const geist = Geist({
-  subsets: ["latin"],
-  variable: "--font-geist-sans",
-});
+import { dmSans } from "@/lib/fonts";
 
 export const viewport: Viewport = {
-  themeColor: "#4F46E5",
+  themeColor: "#177d80",
   width: "device-width",
   initialScale: 1,
 };
@@ -52,7 +47,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${geist.variable} font-sans`}>{children}</body>
+      <body className={`${dmSans.variable} font-sans antialiased`}>{children}</body>
     </html>
   );
 }

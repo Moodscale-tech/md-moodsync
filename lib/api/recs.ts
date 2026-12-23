@@ -6,6 +6,7 @@ export type RecsStatus =
   | "spotify_not_connected"
   | "no_history"
   | "token_expired"
+  | "unavailable"
   | "error";
 
 export interface RecTrack {

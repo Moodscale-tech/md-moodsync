@@ -1,506 +1,396 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { getPrivacy, updatePrivacy } from "@/lib/api/privacy";
-import type { PrivacySettings } from "@/lib/api/privacy";
-import FriendMoodChart from "@/components/FriendMoodChart";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { useQueryClient } from "@tanstack/react-query";
+import { Loader2, Search } from "lucide-react";
+import { updatePrivacy } from "@/lib/api/privacy";
 import {
   acceptFriendRequest,
-  sendFriendRequest,
+  getFriendMoodTrend,
   ignoreFriendRequest,
   searchUsers,
-  getFriendMoodTrend,
+  sendFriendRequest,
+  type FriendUser,
+  type MoodTrendPoint,
 } from "@/lib/api/friends";
-import { useFriendsData, useInvalidateFriends } from "@/lib/hooks/queries";
-import type { FriendUser, MoodTrendPoint } from "@/lib/api/friends";
+import type { User } from "@/lib/api/user";
+import { queryKeys, useFriendsData, useMe } from "@/lib/hooks/queries";
 import { MsButton } from "@/components/ui/ms/MsButton";
 import { MsCard, MsCardHeader } from "@/components/ui/ms/MsCard";
-import { MsListRow } from "@/components/ui/ms/MsListRow";
-import { MsPill } from "@/components/ui/ms/MsPill";
 import { PageHeader } from "@/components/ui/ms/PageHeader";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Search, UserPlus, Users, Loader2, Check, X } from "lucide-react";
-import { FriendsPageSkeleton } from "@/components/Skeletons";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Bone, ListSkeleton } from "@/components/Skeletons";
 import { useNotice } from "@/components/notice-provider";
-import { formatMoodLabel, formatUsername, moodMatchPercent } from "@/lib/utils";
+import { moodColor } from "@/lib/moodColors";
+import { formatMoodLabel, formatUsername } from "@/lib/utils";
 
-type PrivacyKey = keyof PrivacySettings;
+// The chart library is large, so it only loads when a trend is opened.
+const FriendMoodChart = dynamic(() => import("@/components/FriendMoodChart"), {
+  ssr: false,
+  loading: () => <Bone className="h-40 w-full" />,
+});
 
-interface PrivacyOption {
-  key: PrivacyKey;
-  label: string;
-  default: boolean;
-}
+type PrivacyKey = "share_mood" | "share_trends";
 
-const PRIVACY: PrivacyOption[] = [
-  { key: "mood", label: "Share current mood", default: true },
-  { key: "trends", label: "Share mood trends", default: true },
-  { key: "ocean", label: "Share MBTI / OCEAN", default: false },
-  { key: "music", label: "Share music activity", default: true },
-  { key: "fitness", label: "Share fitness data", default: false },
+// Only what friends can actually be shown. Music, personality and fitness are
+// never sent to friends, so they have no switch here.
+const PRIVACY: { key: PrivacyKey; label: string; hint: string }[] = [
+  { key: "share_mood", label: "Latest mood", hint: "Only check-ins you choose to share. Notes stay private." },
+  { key: "share_trends", label: "Mood trend", hint: "Your daily mood score for the last 7 days" },
 ];
 
-interface FriendDisplay {
-  id: string | number;
-  name: string;
-  initials: string;
-  match: number;
-  mood: string;
-  mutual: boolean;
-}
-
-interface RequestDisplay {
-  id: string | number;
-  name: string;
-  initials: string;
-}
-
-function Avatar({
-  initials,
-  size = "md",
-}: {
-  initials: string;
-  size?: "md" | "lg";
-}) {
+function Avatar({ username }: { username: string }) {
   return (
-    <div
-      className={
-        size === "lg"
-          ? "flex h-20 w-20 items-center justify-center rounded-full bg-ms-navy text-xl font-semibold text-white shadow-[0_4px_16px_rgba(30,58,95,0.25)] ring-4 ring-ms-card"
-          : "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ms-navy text-sm font-semibold text-white shadow-[0_2px_8px_rgba(30,58,95,0.2)]"
-      }
+    <span
+      aria-hidden
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ms-soft text-sm font-semibold text-ms-navy"
     >
-      {initials}
-    </div>
+      {username.slice(0, 2).toUpperCase()}
+    </span>
+  );
+}
+
+function Mood({ label }: { label?: string | null }) {
+  if (!label) return <span className="text-sm text-ms-ink2">No shared mood</span>;
+  return (
+    <span className="flex min-w-0 items-center gap-2 text-sm text-ms-ink">
+      <span
+        aria-hidden
+        className="h-2.5 w-2.5 shrink-0 rounded-full"
+        style={{ backgroundColor: moodColor(label.split(",")[0]) }}
+      />
+      <span className="truncate">{formatMoodLabel(label)}</span>
+    </span>
+  );
+}
+
+function PersonRow({ user, detail, children }: { user: FriendUser; detail?: string; children?: React.ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+      <Avatar username={user.username} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-ms-ink">{formatUsername(user.username)}</p>
+        <p className="truncate text-sm text-ms-ink2">{detail ?? `@${user.username}`}</p>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+function FindFriends({ onSent }: { onSent: () => Promise<unknown> }) {
+  const notice = useNotice();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<FriendUser[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [adding, setAdding] = useState<string | number | null>(null);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) {
+      setResults(null);
+      setSearching(false);
+      return;
+    }
+    // Wait for a pause in typing, and ignore answers to an older search.
+    let current = true;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      searchUsers(term)
+        .then((users) => current && setResults(users))
+        .catch(() => current && notice.error("Search didn't work", "Please try again."))
+        .finally(() => current && setSearching(false));
+    }, 300);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, notice]);
+
+  const add = async (user: FriendUser) => {
+    setAdding(user.id);
+    try {
+      await sendFriendRequest(user.username);
+      notice.success("Request sent", `${formatUsername(user.username)} will see it in their Friends page.`);
+      setQuery("");
+      await onSent();
+    } catch {
+      notice.error("Couldn't send the request", "Please try again.");
+    } finally {
+      setAdding(null);
+    }
+  };
+
+  return (
+    <MsCard>
+      <MsCardHeader title="Add a friend" />
+      <div className="px-5 pb-5 pt-2">
+        <div className="relative">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ms-ink2"
+          />
+          <Input
+            aria-label="Search by username"
+            className="pl-9 pr-9"
+            placeholder="Search by username"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {searching && (
+            <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-ms-ink2" />
+          )}
+        </div>
+      </div>
+      {results && (
+        <ul className="divide-y divide-ms-line border-t border-ms-line">
+          {results.length === 0 ? (
+            <li className="px-5 py-4 text-sm text-ms-ink2">No one found with that username.</li>
+          ) : (
+            results.map((user) => (
+              <PersonRow key={user.id} user={user}>
+                <MsButton size="sm" variant="secondary" disabled={adding !== null} onClick={() => void add(user)}>
+                  {adding === user.id ? "Sending…" : "Add"}
+                </MsButton>
+              </PersonRow>
+            ))
+          )}
+        </ul>
+      )}
+    </MsCard>
+  );
+}
+
+function Privacy() {
+  const notice = useNotice();
+  const queryClient = useQueryClient();
+  const { data: me } = useMe();
+  const [saving, setSaving] = useState(false);
+
+  const change = async (key: PrivacyKey, value: boolean) => {
+    if (!me) return;
+    const next: User = { ...me, [key]: value };
+    queryClient.setQueryData(queryKeys.me, next);
+    setSaving(true);
+    try {
+      await updatePrivacy({
+        share_mood: Boolean(next.share_mood),
+        share_trends: Boolean(next.share_trends),
+        share_ocean: Boolean(next.share_ocean),
+        share_music: Boolean(next.share_music),
+        share_fitness: Boolean(next.share_fitness),
+      });
+    } catch {
+      queryClient.setQueryData(queryKeys.me, me);
+      notice.error("Couldn't save that", "Your sharing settings haven't changed. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <MsCard>
+      <MsCardHeader title="What friends can see" />
+      <div className="divide-y divide-ms-line px-5 pb-2 pt-1">
+        {PRIVACY.map((p) => (
+          <div key={p.key} className="flex items-center justify-between gap-4 py-3.5">
+            <Label htmlFor={p.key} className="text-sm font-normal leading-normal text-ms-ink">
+              {p.label}
+              <span className="mt-0.5 block text-ms-ink2">{p.hint}</span>
+            </Label>
+            <Switch
+              id={p.key}
+              checked={Boolean(me?.[p.key])}
+              disabled={!me || saving}
+              onCheckedChange={(v) => void change(p.key, v)}
+            />
+          </div>
+        ))}
+      </div>
+    </MsCard>
+  );
+}
+
+function FriendDialog({ friend, onClose }: { friend: FriendUser | null; onClose: () => void }) {
+  const [trend, setTrend] = useState<MoodTrendPoint[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const id = friend?.id;
+
+  useEffect(() => {
+    if (id === undefined) return;
+    let current = true;
+    setTrend(null);
+    setFailed(false);
+    getFriendMoodTrend(id)
+      .then((data) => current && setTrend(data))
+      .catch(() => current && setFailed(true));
+    return () => {
+      current = false;
+    };
+  }, [id]);
+
+  return (
+    <Dialog open={!!friend} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="w-[calc(100%-2rem)] rounded-2xl sm:max-w-md">
+        {friend && (
+          <>
+            <div className="flex items-center gap-3 pr-8">
+              <Avatar username={friend.username} />
+              <div className="min-w-0">
+                <DialogTitle className="truncate font-semibold text-ms-ink">
+                  {formatUsername(friend.username)}
+                </DialogTitle>
+                <DialogDescription className="text-ms-ink2">@{friend.username}</DialogDescription>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-4 border-y border-ms-line py-3">
+              <span className="text-sm text-ms-ink2">Latest mood</span>
+              <Mood label={friend.last_mood} />
+            </div>
+            <div>
+              <h3 className="mb-3 text-sm font-semibold tracking-normal text-ms-ink">Mood score, last 7 days</h3>
+              {failed ? (
+                <p className="text-sm text-ms-ink2">Couldn&apos;t load this trend. Close and try again.</p>
+              ) : trend === null ? (
+                <Bone className="h-40 w-full" />
+              ) : trend.length === 0 ? (
+                <p className="text-sm text-ms-ink2">No shared scores in the last week.</p>
+              ) : (
+                <FriendMoodChart data={trend} />
+              )}
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
 export default function FriendsScreen() {
   const notice = useNotice();
-  const invalidateFriends = useInvalidateFriends();
-  const {
-    friends: friendsData,
-    requests: requestsData,
-    pending: pendingRequests,
-    isPending,
-    isError,
-    refetch: refetchFriends,
-  } = useFriendsData();
-  const [searchResults, setSearchResults] = useState<FriendUser[]>([]);
-  const [trendData, setTrendData] = useState<MoodTrendPoint[]>([]);
-  const [showTrend, setShowTrend] = useState(false);
-  const [selectedFriend, setSelectedFriend] = useState<FriendDisplay | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [friendFilter, setFriendFilter] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [privacy, setPrivacy] = useState<PrivacySettings>({
-    mood: true,
-    trends: true,
-    ocean: false,
-    music: true,
-    fitness: false,
-  });
+  const { friends, requests, pending, isPending, isError, refetch } = useFriendsData();
+  const [selected, setSelected] = useState<FriendUser | null>(null);
+  const [filter, setFilter] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
 
-  const friends: FriendDisplay[] = friendsData.map((user) => ({
-    id: user.id,
-    name: formatUsername(user.username),
-    initials: user.username.slice(0, 2).toUpperCase(),
-    match: moodMatchPercent(user.id),
-    mood: formatMoodLabel(user.last_mood) || "No check-in",
-    mutual: true,
-  }));
-
-  const requests: RequestDisplay[] = requestsData.map((user) => ({
-    id: user.id,
-    name: formatUsername(user.username),
-    initials: user.username.slice(0, 2).toUpperCase(),
-  }));
-
-  const loading = isPending && friends.length === 0 && requests.length === 0;
-
-  useEffect(() => {
-    loadPrivacy();
-  }, []);
-
-  async function openMoodTrend(friend: FriendDisplay) {
+  const respond = async (user: FriendUser, accept: boolean) => {
+    setBusy(`${accept ? "accept" : "ignore"}-${user.id}`);
     try {
-      const data = await getFriendMoodTrend(friend.id);
-      setTrendData(data);
-      setShowTrend(true);
-    } catch (err) {
-      console.error(err);
-      notice.error("Unable to load mood trend", "Please try again in a moment.");
-    }
-  }
-
-  async function loadPrivacy() {
-    try {
-      const settings = await getPrivacy();
-      setPrivacy(settings);
-    } catch (err) {
-      console.error(err);
-    }
-  }
-
-  const accept = async (req: RequestDisplay) => {
-    setActionLoading(`accept-${req.id}`);
-    try {
-      await acceptFriendRequest(req.id);
-      invalidateFriends();
-      await refetchFriends();
-      notice.success("Friend added", `You and ${req.name} are now connected.`);
-    } catch (err) {
-      console.error(err);
-      notice.error("Couldn't accept request", "Please try again.");
+      await (accept ? acceptFriendRequest(user.id) : ignoreFriendRequest(user.id));
+      await refetch();
+      if (accept) notice.success("Friend added", `You and ${formatUsername(user.username)} are now connected.`);
+    } catch {
+      notice.error(accept ? "Couldn't accept the request" : "Couldn't ignore the request", "Please try again.");
     } finally {
-      setActionLoading(null);
+      setBusy(null);
     }
   };
 
-  const handleSearch = async (value: string) => {
-    setSearchQuery(value);
-    if (value.length < 2) {
-      setSearchResults([]);
-      return;
-    }
-    setSearching(true);
-    try {
-      const users = await searchUsers(value);
-      setSearchResults(users);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setSearching(false);
-    }
-  };
-
-  const filtered = friends.filter((f) =>
-    f.name.toLowerCase().includes(friendFilter.toLowerCase()),
-  );
-
-  if (loading) {
-    return <FriendsPageSkeleton />;
-  }
-
-  if (isError) {
-    return (
-      <div className="space-y-4">
-        <PageHeader
-          eyebrow="Friends"
-          title="Your circle"
-          subtitle="Find people, manage requests, and share mood safely"
-          icon={<Users className="h-5 w-5" />}
-        />
-        <MsCard className="p-6 text-center">
-          <p className="text-sm text-ms-ink2">Couldn&apos;t load friends right now.</p>
-          <MsButton className="mt-4" size="sm" onClick={() => void refetchFriends()}>
-            Try again
-          </MsButton>
-        </MsCard>
-      </div>
-    );
-  }
+  const shown = friends.filter((f) => formatUsername(f.username).toLowerCase().includes(filter.trim().toLowerCase()));
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Friends"
-        title="Your circle"
-        subtitle="Find people, manage requests, and share mood safely"
-        icon={<Users className="h-5 w-5" />}
-      />
+      <PageHeader title="Friends" subtitle="See how the people you trust are doing" />
 
-      <MsCard elevated>
-        <MsCardHeader
-          title="Find friends"
-          meta="Search by username to send a request"
-          icon={<UserPlus size={16} />}
-        />
-        <div className="p-5">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ms-ink3" />
-            <Input
-              className="border-ms-line bg-ms-tint pl-9 focus:border-ms-mid focus:bg-ms-card"
-              placeholder="Search username…"
-              value={searchQuery}
-              onChange={(e) => void handleSearch(e.target.value)}
-            />
-            {searching && (
-              <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-ms-ink3" />
-            )}
-          </div>
-
-          {searchResults.length > 0 && (
-            <div className="mt-3 space-y-2">
-              {searchResults.map((user) => (
-                <MsListRow key={user.id}>
-                  <Avatar initials={user.username.slice(0, 2).toUpperCase()} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold text-ms-ink">
-                      {formatUsername(user.username)}
-                    </p>
-                    <p className="text-xs text-ms-ink3">@{user.username}</p>
-                  </div>
-                  <MsButton
-                    size="sm"
-                    disabled={actionLoading === `add-${user.id}`}
-                    icon={
-                      actionLoading === `add-${user.id}` ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <UserPlus className="h-3.5 w-3.5" />
-                      )
-                    }
-                    onClick={async () => {
-                      setActionLoading(`add-${user.id}`);
-                      try {
-                        await sendFriendRequest(user.username);
-                        notice.success(
-                          "Friend request sent",
-                          `We notified ${formatUsername(user.username)}.`,
-                        );
-                        setSearchQuery("");
-                        setSearchResults([]);
-                        invalidateFriends();
-                        await refetchFriends();
-                      } catch {
-                        notice.error(
-                          "Unable to send request",
-                          "Check the username and try again.",
-                        );
-                      } finally {
-                        setActionLoading(null);
-                      }
-                    }}
-                  >
-                    Add
-                  </MsButton>
-                </MsListRow>
-              ))}
-            </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <div className="space-y-6">
+          {requests.length > 0 && (
+            <MsCard>
+              <MsCardHeader title="Friend requests" />
+              <ul className="divide-y divide-ms-line pb-1">
+                {requests.map((user) => (
+                  <PersonRow key={user.id} user={user}>
+                    <div className="flex gap-2">
+                      <MsButton size="sm" disabled={busy !== null} onClick={() => void respond(user, true)}>
+                        {busy === `accept-${user.id}` ? "Accepting…" : "Accept"}
+                      </MsButton>
+                      <MsButton
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy !== null}
+                        onClick={() => void respond(user, false)}
+                      >
+                        Ignore
+                      </MsButton>
+                    </div>
+                  </PersonRow>
+                ))}
+              </ul>
+            </MsCard>
           )}
-        </div>
-      </MsCard>
 
-      {pendingRequests.length > 0 && (
-        <MsCard>
-          <MsCardHeader
-            title="Pending sent"
-            meta={`${pendingRequests.length} waiting for response`}
-            action={<MsPill tone="warning">{pendingRequests.length}</MsPill>}
-          />
-          <div className="space-y-2 p-5 pt-0">
-            {pendingRequests.map((user) => (
-              <div
-                key={user.id}
-                className="flex items-center gap-3 rounded-xl border border-ms-line bg-ms-tint p-3"
-              >
-                <Avatar initials={user.username.slice(0, 2).toUpperCase()} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-ms-ink">
-                    {formatUsername(user.username)}
-                  </p>
-                  <p className="text-xs text-ms-ink3">Waiting for response</p>
-                </div>
-                <MsPill tone="warning">Pending</MsPill>
-              </div>
-            ))}
-          </div>
-        </MsCard>
-      )}
-
-      {requests.length > 0 && (
-        <MsCard>
-          <MsCardHeader
-            title="Friend requests"
-            meta="People who want to connect with you"
-            action={<MsPill tone="brand">{requests.length}</MsPill>}
-          />
-          <div className="space-y-3 p-5 pt-0">
-            {requests.map((req) => (
-              <div
-                key={req.id}
-                className="flex flex-wrap items-center gap-3 rounded-xl border border-ms-line bg-ms-tint p-4"
-              >
-                <Avatar initials={req.initials} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-base font-semibold text-ms-ink">{req.name}</p>
-                  <p className="text-xs text-ms-ink3">Wants to be your friend</p>
-                </div>
-                <div className="flex w-full gap-2 sm:w-auto">
-                  <MsButton
-                    size="sm"
-                    disabled={actionLoading === `accept-${req.id}`}
-                    className="flex-1 sm:flex-none"
-                    icon={
-                      actionLoading === `accept-${req.id}` ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Check className="h-3.5 w-3.5" />
-                      )
-                    }
-                    onClick={() => accept(req)}
-                  >
-                    Accept
-                  </MsButton>
-                  <MsButton
-                    size="sm"
-                    variant="secondary"
-                    disabled={actionLoading === `ignore-${req.id}`}
-                    className="flex-1 sm:flex-none"
-                    icon={
-                      actionLoading === `ignore-${req.id}` ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <X className="h-3.5 w-3.5" />
-                      )
-                    }
-                    onClick={async () => {
-                      setActionLoading(`ignore-${req.id}`);
-                      try {
-                        await ignoreFriendRequest(req.id);
-                        invalidateFriends();
-                        await refetchFriends();
-                      } catch (err) {
-                        console.error(err);
-                        notice.error("Couldn't ignore request", "Please try again.");
-                      } finally {
-                        setActionLoading(null);
-                      }
-                    }}
-                  >
-                    Ignore
-                  </MsButton>
-                </div>
-              </div>
-            ))}
-          </div>
-        </MsCard>
-      )}
-
-      <MsCard>
-        <MsCardHeader
-          title="Your friends"
-          meta={`${friends.length} connected`}
-          icon={<Users size={16} />}
-        />
-        <div className="space-y-3 p-5 pt-0">
-          {friends.length > 3 && (
-            <Input
-              placeholder="Filter your friends…"
-              value={friendFilter}
-              onChange={(e) => setFriendFilter(e.target.value)}
-              className="h-9 border-ms-line bg-ms-tint"
-            />
-          )}
-          {filtered.length === 0 && (
-            <p className="py-6 text-center text-sm text-ms-ink2">
-              {friends.length === 0
-                ? "No friends yet — search above to add someone."
-                : "No friends match your filter."}
-            </p>
-          )}
-          {filtered.map((f) => (
-            <MsListRow key={f.id} as="button" onClick={() => setSelectedFriend(f)}>
-              <Avatar initials={f.initials} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-ms-ink">{f.name}</p>
-                <p className="text-xs text-ms-ink3">{f.match}% mood match</p>
-              </div>
-              <MsPill tone="brand">{f.mood}</MsPill>
-            </MsListRow>
-          ))}
-        </div>
-      </MsCard>
-
-      <MsCard>
-        <MsCardHeader title="Privacy controls" meta="Choose what friends can see about you" />
-        <div className="space-y-2 px-5 pb-5 pt-3">
-          {PRIVACY.map((p) => (
-            <div
-              key={p.key}
-              className="flex items-center justify-between gap-4 rounded-xl border border-ms-line bg-ms-tint py-3.5 pr-4"
-            >
-              <Label htmlFor={`privacy-${p.key}`} className="font-normal text-ms-ink">
-                {p.label}
-              </Label>
-              <Switch
-                id={`privacy-${p.key}`}
-                checked={privacy[p.key]}
-                onCheckedChange={async (v) => {
-                  const updated = { ...privacy, [p.key]: v };
-                  setPrivacy(updated);
-                  try {
-                    await updatePrivacy({
-                      share_mood: updated.mood,
-                      share_trends: updated.trends,
-                      share_ocean: updated.ocean,
-                      share_music: updated.music,
-                      share_fitness: updated.fitness,
-                    });
-                  } catch (err) {
-                    console.error(err);
-                    notice.error("Couldn't save settings", "Your privacy toggles were not updated.");
-                  }
-                }}
-              />
-            </div>
-          ))}
-        </div>
-      </MsCard>
-
-      <Dialog
-        open={!!selectedFriend}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedFriend(null);
-            setTrendData([]);
-            setShowTrend(false);
-          }
-        }}
-      >
-        <DialogContent className="border-ms-line bg-ms-card sm:max-w-md">
-          {selectedFriend && (
-            <>
-              <DialogHeader className="items-center text-center">
-                <Avatar initials={selectedFriend.initials} size="lg" />
-                <DialogTitle className="pt-2 text-ms-ink">{selectedFriend.name}</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between rounded-xl bg-ms-tint px-3 py-2">
-                  <span className="text-ms-ink2">Current mood</span>
-                  <strong className="text-ms-navy">{selectedFriend.mood}</strong>
-                </div>
-                <div className="flex justify-between rounded-xl bg-ms-tint px-3 py-2">
-                  <span className="text-ms-ink2">Mood match</span>
-                  <strong className="text-ms-navy">{selectedFriend.match}%</strong>
-                </div>
-                <div className="flex justify-between rounded-xl bg-ms-tint px-3 py-2">
-                  <span className="text-ms-ink2">Status</span>
-                  <strong className="text-ms-emerald">Mutual friend</strong>
-                </div>
-              </div>
-              <MsButton block onClick={() => openMoodTrend(selectedFriend)}>
-                View mood trends
+          {isPending ? (
+            <ListSkeleton rows={3} />
+          ) : isError ? (
+            <MsCard className="px-6 py-10 text-center">
+              <p className="text-sm text-ms-ink2">Couldn&apos;t load your friends.</p>
+              <MsButton className="mt-4" size="sm" onClick={() => void refetch()}>
+                Try again
               </MsButton>
-              {showTrend && trendData.length > 0 && (
-                <div className="pt-2">
-                  <FriendMoodChart data={trendData} />
+            </MsCard>
+          ) : (
+            <MsCard>
+              <MsCardHeader title="Your friends" meta={friends.length > 0 ? `${friends.length} connected` : undefined} />
+              {friends.length > 5 && (
+                <div className="px-5 pt-3">
+                  <Input
+                    aria-label="Filter your friends"
+                    placeholder="Filter by name"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                  />
                 </div>
               )}
-            </>
+              {shown.length === 0 ? (
+                <p className="px-5 pb-8 pt-3 text-sm text-ms-ink2">
+                  {friends.length === 0
+                    ? "No friends yet. Search for someone by username to send a request."
+                    : "No friends match that name."}
+                </p>
+              ) : (
+                <ul className="divide-y divide-ms-line pb-1 pt-1">
+                  {shown.map((f) => (
+                    <li key={f.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelected(f)}
+                        className="flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-ms-tint focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ms-navy"
+                      >
+                        <Avatar username={f.username} />
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-ms-ink">
+                          {formatUsername(f.username)}
+                        </span>
+                        <Mood label={f.last_mood} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </MsCard>
           )}
-        </DialogContent>
-      </Dialog>
+
+          {pending.length > 0 && (
+            <MsCard>
+              <MsCardHeader title="Requests you've sent" />
+              <ul className="divide-y divide-ms-line pb-1">
+                {pending.map((user) => (
+                  <PersonRow key={user.id} user={user} detail="Waiting for a reply" />
+                ))}
+              </ul>
+            </MsCard>
+          )}
+        </div>
+
+        <div className="space-y-6">
+          <FindFriends onSent={refetch} />
+          <Privacy />
+        </div>
+      </div>
+
+      <FriendDialog friend={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }

@@ -1,4 +1,3 @@
-import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const CIRC = 2 * Math.PI * 44;
@@ -6,47 +5,38 @@ const CIRC = 2 * Math.PI * 44;
 interface ScoreRingProps {
   score: number | null;
   loading?: boolean;
-  size?: "md" | "lg";
   className?: string;
 }
 
-export function ScoreRing({ score, loading = false, size = "md", className }: ScoreRingProps) {
-  const display = score ?? 0;
-  const dim = size === "lg" ? "h-28 w-28" : "h-24 w-24";
-  const textSize = size === "lg" ? "text-3xl" : "text-2xl";
-
+export function ScoreRing({ score, loading = false, className }: ScoreRingProps) {
+  const value = Math.min(100, Math.max(0, score ?? 0));
   return (
-    <div className={cn("relative shrink-0", dim, className)}>
-      <div className="absolute inset-2 rounded-full bg-ms-sky-soft/60 blur-sm" aria-hidden />
-      <svg viewBox="0 0 100 100" className={cn("relative -rotate-90", dim)}>
-        <circle cx="50" cy="50" r="44" fill="none" className="stroke-ms-soft" strokeWidth="9" />
-        {!loading && score != null && (
+    <div
+      role="img"
+      aria-label={score == null ? "Mood score not available yet" : `Mood score ${Math.round(value)} out of 100`}
+      className={cn("relative h-36 w-36 shrink-0", loading && "animate-pulse", className)}
+    >
+      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+        <circle cx="50" cy="50" r="44" fill="none" className="stroke-ms-line" strokeWidth="7" />
+        {score != null && (
           <circle
             cx="50"
             cy="50"
             r="44"
             fill="none"
-            className="stroke-ms-navy transition-all duration-700 ease-out"
-            strokeWidth="9"
+            className="stroke-ms-navy transition-[stroke-dashoffset] duration-700 ease-out"
+            strokeWidth="7"
             strokeLinecap="round"
             strokeDasharray={CIRC}
-            strokeDashoffset={CIRC * (1 - Math.min(100, Math.max(0, display)) / 100)}
+            strokeDashoffset={CIRC * (1 - value / 100)}
           />
         )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        {loading ? (
-          <Loader2 className="h-6 w-6 animate-spin text-ms-mid" />
-        ) : (
-          <>
-            <span className={cn("font-bold leading-none text-ms-ink", textSize)}>
-              {score != null ? Math.round(score) : "—"}
-            </span>
-            <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-ms-ink3">
-              score
-            </span>
-          </>
-        )}
+        <span className="text-4xl font-semibold tabular-nums leading-none tracking-tight text-ms-ink">
+          {score != null ? Math.round(value) : "–"}
+        </span>
+        <span className="mt-1.5 text-xs text-ms-ink2">out of 100</span>
       </div>
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getCheckins, getLatestCheckin } from "@/lib/api/checkins";
+import { getCheckins } from "@/lib/api/checkins";
 import { getMe } from "@/lib/api/user";
 import { cacheUserSession, readCachedUserSession } from "@/lib/userSession";
 import { getIntegrationStatus } from "@/lib/api/integrations";
@@ -16,7 +16,6 @@ import { getPersonality } from "@/lib/api/insights";
 export const queryKeys = {
   me: ["me"] as const,
   checkins: ["checkins"] as const,
-  latestCheckin: ["checkins", "latest"] as const,
   integrations: ["integrations"] as const,
   moodSync: ["mood", "sync"] as const,
   recs: ["recs"] as const,
@@ -53,17 +52,6 @@ export function useCheckins(enabled = true) {
     queryFn: getCheckins,
     enabled,
     select: (data) => data.checkins,
-    staleTime: 30 * 1000,
-    ...sharedQueryOptions,
-  });
-}
-
-export function useLatestCheckin(enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.latestCheckin,
-    queryFn: getLatestCheckin,
-    enabled,
-    select: (data) => data.checkin,
     staleTime: 30 * 1000,
     ...sharedQueryOptions,
   });
@@ -154,49 +142,20 @@ export function useFriendsData(enabled = true) {
   };
 }
 
+type PrefetchScreen = "forecast" | "insights" | "friends" | "recs";
+
+/** Load the other screens' data once Today has had a head start, so tabs open instantly. */
 export function usePrefetchAppData(enabled = true) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    const afterOAuth = consumePostOAuthReturn();
-
-    async function bootstrap() {
-      if (afterOAuth || cancelled) return;
-
-      try {
-        await new Promise((resolve) => window.setTimeout(resolve, 6000));
-        if (cancelled) return;
-
-        await queryClient.prefetchQuery({
-          queryKey: queryKeys.forecast,
-          queryFn: getForecast,
-          staleTime: 20 * 60 * 1000,
-        });
-        if (cancelled) return;
-
-        await queryClient.prefetchQuery({
-          queryKey: queryKeys.personality,
-          queryFn: getPersonality,
-          staleTime: 10 * 60 * 1000,
-        });
-        if (cancelled) return;
-
-        await queryClient.prefetchQuery({
-          queryKey: queryKeys.friendsSummary,
-          queryFn: getFriendsSummary,
-          staleTime: 60 * 1000,
-        });
-      } catch {
-        /* screens refetch on demand */
-      }
-    }
-
-    void bootstrap();
-    return () => {
-      cancelled = true;
-    };
+    if (!enabled || consumePostOAuthReturn()) return;
+    const timer = window.setTimeout(() => {
+      (["friends", "recs", "insights", "forecast"] as PrefetchScreen[]).forEach(
+        (screen) => prefetchScreenData(queryClient, screen),
+      );
+    }, 600);
+    return () => window.clearTimeout(timer);
   }, [enabled, queryClient]);
 }
 
@@ -209,7 +168,7 @@ export function useInvalidateFriends() {
 
 export function prefetchScreenData(
   queryClient: ReturnType<typeof useQueryClient>,
-  screen: "forecast" | "insights" | "friends" | "recs",
+  screen: PrefetchScreen,
 ) {
   if (screen === "forecast") {
     void queryClient.prefetchQuery({
@@ -248,7 +207,6 @@ export function useInvalidateCheckins() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.checkins });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.latestCheckin });
     // Refresh mood score in background — don't block check-in save UI.
     void queryClient.invalidateQueries({ queryKey: queryKeys.moodSync });
     void queryClient.invalidateQueries({ queryKey: queryKeys.recs });

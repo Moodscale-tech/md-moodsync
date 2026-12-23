@@ -1,5 +1,7 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
+const GEMINI_TIMEOUT_MS = 12_000;
+
 let genAI: GoogleGenerativeAI | null = null;
 let model: ReturnType<GoogleGenerativeAI["getGenerativeModel"]> | null = null;
 
@@ -7,7 +9,16 @@ function getGeminiModel() {
   if (!process.env.GEMINI_API_KEY) return null;
   if (!genAI) {
     genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    // These are short, structured answers. Turning off the model's long "thinking"
+    // step is what keeps Forecast and Insights from taking many seconds.
+    const generationConfig = {
+      responseMimeType: "application/json",
+      thinkingConfig: { thinkingBudget: 0 },
+    };
+    model = genAI.getGenerativeModel(
+      { model: "gemini-2.5-flash", generationConfig },
+      { timeout: GEMINI_TIMEOUT_MS },
+    );
   }
   return model;
 }

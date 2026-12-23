@@ -47,7 +47,7 @@ export default function SsoPage() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-        <a href="/" className="text-sm text-navy underline dark:text-blue-300">
+        <a href="/" className="text-sm text-navy underline dark:text-brand-300">
           Back to MoodSync
         </a>
       </div>

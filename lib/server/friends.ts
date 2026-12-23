@@ -52,20 +52,23 @@ async function fetchOutgoingPendingRequests(db: ReturnType<typeof getSupabaseAdm
 }
 
 async function fetchMutualFriends(db: ReturnType<typeof getSupabaseAdmin>, userId: string) {
-  const { data: outgoing, error: outErr } = await db
-    .from("mood_follows")
-    .select("following_id")
-    .eq("follower_id", userId)
-    .eq("status", "accepted");
+  const [
+    { data: outgoing, error: outErr },
+    { data: incoming, error: inErr },
+  ] = await Promise.all([
+    db
+      .from("mood_follows")
+      .select("following_id")
+      .eq("follower_id", userId)
+      .eq("status", "accepted"),
+    db
+      .from("mood_follows")
+      .select("follower_id")
+      .eq("following_id", userId)
+      .eq("status", "accepted"),
+  ]);
 
   if (outErr) throw outErr;
-
-  const { data: incoming, error: inErr } = await db
-    .from("mood_follows")
-    .select("follower_id")
-    .eq("following_id", userId)
-    .eq("status", "accepted");
-
   if (inErr) throw inErr;
 
   const incomingSet = new Set((incoming || []).map((r) => r.follower_id));
@@ -75,18 +78,23 @@ async function fetchMutualFriends(db: ReturnType<typeof getSupabaseAdmin>, userI
 
   if (mutualIds.length === 0) return [];
 
-  const { data: profiles, error: profileErr } = await db
-    .from("moodsync_profiles")
-    .select("user_id, username")
-    .in("user_id", mutualIds);
+  // A friend's mood is only returned when they share moods in general AND chose
+  // to share that check-in. Anything not explicitly on stays private.
+  const [{ data: profiles, error: profileErr }, { data: recentCheckins }] =
+    await Promise.all([
+      db
+        .from("moodsync_profiles")
+        .select("user_id, username, share_mood")
+        .in("user_id", mutualIds),
+      db
+        .from("mood_checkins")
+        .select("user_id, mood_label, note, mood_labels, created_at")
+        .in("user_id", mutualIds)
+        .eq("share_with_friends", true)
+        .order("created_at", { ascending: false }),
+    ]);
 
   if (profileErr) throw profileErr;
-
-  const { data: recentCheckins } = await db
-    .from("mood_checkins")
-    .select("user_id, mood_label, note, mood_labels, created_at")
-    .in("user_id", mutualIds)
-    .order("created_at", { ascending: false });
 
   const latestMoodByUser = new Map<string, string>();
   for (const checkin of recentCheckins || []) {
@@ -98,7 +106,7 @@ async function fetchMutualFriends(db: ReturnType<typeof getSupabaseAdmin>, userI
   return (profiles || []).map((u) => ({
     id: u.user_id,
     username: u.username,
-    last_mood: latestMoodByUser.get(u.user_id) || null,
+    last_mood: u.share_mood === true ? latestMoodByUser.get(u.user_id) || null : null,
   }));
 }
 

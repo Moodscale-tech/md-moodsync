@@ -1,8 +1,4 @@
 import { API_URL } from "./config";
-import {
-  buildSpotifyAuthUrl,
-  canBuildSpotifyAuthUrlLocally,
-} from "@/lib/spotifyOAuth";
 
 const CONNECT_TIMEOUT_MS = 15_000;
 
@@ -10,7 +6,7 @@ function authHeaders(): HeadersInit {
   return { Authorization: `Bearer ${localStorage.getItem("token")}` };
 }
 
-async function getSpotifyAuthUrlFromServer(options?: {
+export async function getSpotifyAuthUrl(options?: {
   switchAccount?: boolean;
 }): Promise<{ url: string }> {
   const qs = options?.switchAccount ? "?switch=1" : "";
@@ -37,19 +33,6 @@ async function getSpotifyAuthUrlFromServer(options?: {
     throw err;
   } finally {
     window.clearTimeout(timeout);
-  }
-}
-
-export async function getSpotifyAuthUrl(options?: {
-  switchAccount?: boolean;
-}): Promise<{ url: string }> {
-  try {
-    return await getSpotifyAuthUrlFromServer(options);
-  } catch (err) {
-    if (canBuildSpotifyAuthUrlLocally()) {
-      return { url: buildSpotifyAuthUrl(options) };
-    }
-    throw err;
   }
 }
 

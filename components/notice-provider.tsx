@@ -4,72 +4,47 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
-import { CheckCircle2, CircleAlert, Info } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { CheckCircle2, CircleAlert, Info, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type Tone = "success" | "error" | "info";
-
-type Notice = {
-  tone: Tone;
-  title: string;
-  message?: string;
-};
-
-type NoticeApi = {
-  success: (title: string, message?: string) => void;
-  error: (title: string, message?: string) => void;
-  info: (title: string, message?: string) => void;
-};
+type Notice = { id: number; tone: Tone; title: string; message?: string };
+type NoticeApi = Record<Tone, (title: string, message?: string) => void>;
 
 const NoticeContext = createContext<NoticeApi | null>(null);
 
 export function useNotice() {
   const ctx = useContext(NoticeContext);
-  if (!ctx) {
-    throw new Error("useNotice must be used within NoticeProvider");
-  }
+  if (!ctx) throw new Error("useNotice must be used within NoticeProvider");
   return ctx;
 }
 
-const toneUi: Record<
-  Tone,
-  { icon: typeof Info; chip: string; iconClass: string }
-> = {
-  success: {
-    icon: CheckCircle2,
-    chip: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
-    iconClass: "text-emerald-600 dark:text-emerald-400",
-  },
-  error: {
-    icon: CircleAlert,
-    chip: "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300",
-    iconClass: "text-red-600 dark:text-red-400",
-  },
-  info: {
-    icon: Info,
-    chip: "bg-[#E9EEF5] text-navy dark:bg-slate-800 dark:text-slate-200",
-    iconClass: "text-navy dark:text-slate-200",
-  },
+const toneUi: Record<Tone, { icon: typeof Info; className: string }> = {
+  success: { icon: CheckCircle2, className: "text-ms-emerald" },
+  error: { icon: CircleAlert, className: "text-red-600 dark:text-red-400" },
+  info: { icon: Info, className: "text-ms-navy" },
 };
+
+let nextId = 1;
 
 export function NoticeProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const show = useCallback((tone: Tone, title: string, message?: string) => {
-    setNotice({ tone, title, message });
+    setNotice({ id: nextId++, tone, title, message });
   }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    // Errors stay longer so there is time to read what to do next.
+    const timer = window.setTimeout(() => setNotice(null), notice.tone === "error" ? 12_000 : 5_000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const api = useMemo<NoticeApi>(
     () => ({
@@ -86,28 +61,34 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
   return (
     <NoticeContext.Provider value={api}>
       {children}
-      <Dialog open={!!notice} onOpenChange={(open) => !open && setNotice(null)}>
-        <DialogContent className="sm:max-w-md">
-          {notice && (
-            <>
-              <DialogHeader>
-                <div
-                  className={`mb-2 flex h-11 w-11 items-center justify-center rounded-xl ${ui.chip}`}
-                >
-                  <Icon className={`h-5 w-5 ${ui.iconClass}`} />
-                </div>
-                <DialogTitle>{notice.title}</DialogTitle>
-                {notice.message ? (
-                  <DialogDescription>{notice.message}</DialogDescription>
-                ) : null}
-              </DialogHeader>
-              <DialogFooter>
-                <Button onClick={() => setNotice(null)}>Continue</Button>
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-4 bottom-24 z-[60] flex justify-center md:inset-x-auto md:bottom-6 md:right-6"
+      >
+        {notice && (
+          <div
+            key={notice.id}
+            className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border border-ms-line bg-ms-card p-4 shadow-lift animate-in fade-in-0 slide-in-from-bottom-2"
+          >
+            <Icon className={cn("mt-0.5 h-5 w-5 shrink-0", ui.className)} aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-ms-ink">{notice.title}</p>
+              {notice.message ? (
+                <p className="mt-0.5 text-sm leading-relaxed text-ms-ink2">{notice.message}</p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => setNotice(null)}
+              className="-m-1 rounded-full p-1 text-ms-ink2 hover:bg-ms-tint hover:text-ms-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </div>
     </NoticeContext.Provider>
   );
 }

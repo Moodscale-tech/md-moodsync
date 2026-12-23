@@ -10,6 +10,7 @@ import {
   getPublicOrigin,
   getSpotifyRedirectUri,
 } from "@/lib/server/origin";
+import { logSpotifyForbidden, spotifyFetch } from "@/lib/server/spotify";
 
 function jwtSecret(): string | undefined {
   return process.env.JWT_SECRET || process.env.MOODSYNC_SSO_SECRET;
@@ -17,7 +18,7 @@ function jwtSecret(): string | undefined {
 
 function signSpotifyOAuthState(userId: string): string {
   const secret = jwtSecret();
-  if (!secret) return userId;
+  if (!secret) throw new Error("JWT_SECRET is not configured");
   return jwt.sign({ userId, purpose: "spotify_oauth" }, secret, {
     expiresIn: "15m",
   });
@@ -36,10 +37,11 @@ function resolveSpotifyOAuthUserId(state: string | null): string | null {
         return String(payload.userId);
       }
     } catch {
-      /* fall through — legacy raw userId in state */
+      /* expired or tampered state */
     }
   }
-  if (state.length >= 8 && state.length <= 128) return state;
+  // Only a signed state is trusted: a bare user id would let anyone attach
+  // their Spotify account to someone else's profile.
   return null;
 }
 
@@ -104,10 +106,16 @@ export const getSpotifyCallback: RouteHandler = async (request) => {
   const db = getSupabaseAdmin();
   const redirectUri = getSpotifyRedirectUri(request);
   const clientOrigin = getPublicOrigin(request);
+  const fail = (reason: string) =>
+    Response.redirect(`${clientOrigin}/?error=spotify&reason=${reason}`, 302);
 
-  if (!code || !userId) {
-    return Response.redirect(`${clientOrigin}/?error=spotify`, 302);
+  const oauthError = getQueryParam(request, "error");
+  if (oauthError) {
+    console.error("Spotify authorize returned:", oauthError.slice(0, 100));
+    return fail(oauthError === "access_denied" ? "cancelled" : "failed");
   }
+  if (!userId) return fail("expired");
+  if (!code) return fail("failed");
 
   await ensureMoodSyncProfile(userId, null);
 
@@ -132,11 +140,33 @@ export const getSpotifyCallback: RouteHandler = async (request) => {
     access_token?: string;
     expires_in?: number;
     refresh_token?: string;
+    error?: string;
+    error_description?: string;
   };
 
   if (!tokens.access_token) {
-    console.error("Spotify token exchange failed:", tokens);
-    return Response.redirect(`${clientOrigin}/?error=spotify`, 302);
+    console.error(
+      "Spotify token exchange failed:",
+      response.status,
+      tokens.error,
+      tokens.error_description,
+    );
+    return fail("failed");
+  }
+
+  // Spotify can issue a token and still refuse every data request, so check
+  // that the account is usable before telling the user it is connected.
+  try {
+    const me = await spotifyFetch("https://api.spotify.com/v1/me", tokens.access_token);
+    if (me.status === 403) {
+      const detail = await logSpotifyForbidden("profile check on connect", me);
+      return fail(/not (be )?registered/i.test(detail) ? "not_allowed" : "unavailable");
+    }
+  } catch (err) {
+    console.error(
+      "Spotify profile check failed:",
+      err instanceof Error ? err.message : String(err),
+    );
   }
 
   const spotifyUpdate: Record<string, string> = {
@@ -149,7 +179,14 @@ export const getSpotifyCallback: RouteHandler = async (request) => {
     spotifyUpdate.spotify_refresh_token = tokens.refresh_token;
   }
 
-  await db.from("moodsync_profiles").update(spotifyUpdate).eq("user_id", userId);
+  const { error: saveError } = await db
+    .from("moodsync_profiles")
+    .update(spotifyUpdate)
+    .eq("user_id", userId);
+  if (saveError) {
+    console.error("Saving Spotify connection failed:", saveError.message);
+    return fail("failed");
+  }
 
   return Response.redirect(`${clientOrigin}/?connected=spotify`, 302);
 };

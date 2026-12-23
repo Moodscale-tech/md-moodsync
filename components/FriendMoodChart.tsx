@@ -8,7 +8,7 @@ import {
   PointElement,
   LineElement,
   Tooltip,
-  Legend,
+  Filler,
 } from "chart.js";
 
 import { Line } from "react-chartjs-2";
@@ -20,7 +20,7 @@ ChartJS.register(
   PointElement,
   LineElement,
   Tooltip,
-  Legend,
+  Filler,
 );
 
 interface FriendMoodChartProps {
@@ -39,8 +39,11 @@ export default function FriendMoodChart({ data }: FriendMoodChartProps) {
       {
         label: "Mood Score",
         data: data.map((item) => Number(item.avg_score)),
-        borderColor: "#1E3A5F",
-        backgroundColor: "rgba(30,58,95,.18)",
+        borderColor: "#177d80",
+        backgroundColor: "rgba(23,125,128,.10)",
+        borderWidth: 2,
+        pointRadius: 3,
+        pointBackgroundColor: "#177d80",
         tension: 0.4,
         fill: true,
       },
@@ -57,9 +60,12 @@ export default function FriendMoodChart({ data }: FriendMoodChartProps) {
     },
 
     scales: {
+      x: { grid: { display: false }, ticks: { color: "#82908a" } },
       y: {
         min: 0,
         max: 100,
+        ticks: { stepSize: 50, color: "#82908a" },
+        grid: { color: "rgba(130,144,138,.2)" },
       },
     },
   };

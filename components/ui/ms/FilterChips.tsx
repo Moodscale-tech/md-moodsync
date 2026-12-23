@@ -7,37 +7,25 @@ interface FilterChipsProps<T extends string> {
   className?: string;
 }
 
-export function FilterChips<T extends string>({
-  options,
-  value,
-  onChange,
-  className,
-}: FilterChipsProps<T>) {
+export function FilterChips<T extends string>({ options, value, onChange, className }: FilterChipsProps<T>) {
   return (
-    <div
-      className={cn(
-        "inline-flex flex-wrap gap-1 rounded-full border border-ms-line bg-ms-tint p-1",
-        className,
-      )}
-    >
-      {options.map((opt) => {
-        const active = value === opt.id;
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => onChange(opt.id)}
-            className={cn(
-              "rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all",
-              active
-                ? "bg-ms-navy text-white shadow-[0_1px_3px_rgba(30,58,95,0.2)]"
-                : "text-ms-ink2 hover:bg-ms-card hover:text-ms-navy",
-            )}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
+    <div className={cn("flex flex-wrap gap-1.5", className)}>
+      {options.map((opt) => (
+        <button
+          key={opt.id}
+          type="button"
+          aria-pressed={value === opt.id}
+          onClick={() => onChange(opt.id)}
+          className={cn(
+            "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+            value === opt.id
+              ? "border-ms-navy bg-ms-soft text-ms-navy"
+              : "border-ms-line text-ms-ink2 hover:border-ms-line-strong hover:text-ms-ink",
+          )}
+        >
+          {opt.label}
+        </button>
+      ))}
     </div>
   );
 }

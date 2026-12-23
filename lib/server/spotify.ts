@@ -57,10 +57,23 @@ function normalizeSpotifyItem(
   };
 }
 
-async function spotifyFetch(url: string, accessToken: string) {
+const SPOTIFY_TIMEOUT_MS = 6_000;
+
+export async function spotifyFetch(url: string, accessToken: string) {
   return fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(SPOTIFY_TIMEOUT_MS),
   });
+}
+
+/**
+ * A 403 means Spotify refuses this app or this listener, and reconnecting won't help:
+ * the app owner's Premium has lapsed, or the listener isn't on the app's allowed list.
+ */
+export async function logSpotifyForbidden(where: string, res: Response): Promise<string> {
+  const detail = (await res.text().catch(() => "")).slice(0, 300);
+  console.error(`Spotify refused ${where} (403): ${detail || "no reason given"}`);
+  return detail;
 }
 
 export async function refreshSpotifyToken(userId: string): Promise<string | null> {
@@ -90,6 +103,7 @@ export async function refreshSpotifyToken(userId: string): Promise<string | null
       grant_type: "refresh_token",
       refresh_token: user.spotify_refresh_token,
     }),
+    signal: AbortSignal.timeout(SPOTIFY_TIMEOUT_MS),
   });
 
   const data = (await response.json()) as {
@@ -99,7 +113,7 @@ export async function refreshSpotifyToken(userId: string): Promise<string | null
   };
 
   if (!data.access_token) {
-    console.log("Failed to refresh token:", data);
+    console.log("Failed to refresh Spotify token:", response.status);
     return null;
   }
 
@@ -138,35 +152,49 @@ export async function ensureSpotifyAccessToken(
     const message = err instanceof Error ? err.message : String(err);
     console.log("Spotify refresh failed:", message);
   }
-  return {
-    token: user.spotify_access_token || null,
-    needsReconnect: true,
-  };
+  // The stored token has expired too, so there is nothing usable to fall back on.
+  return { token: null, needsReconnect: true };
 }
 
-async function fetchSpotifyPlayback(accessToken: string) {
+async function fetchSpotifyPlayback(accessToken: string): Promise<{
+  unauthorized: boolean;
+  unavailable: boolean;
+  track: SpotifyTrack | null;
+}> {
   const playingRes = await spotifyFetch(
     "https://api.spotify.com/v1/me/player/currently-playing?additional_types=track,episode",
     accessToken,
   );
-  if (playingRes.status === 401) return { unauthorized: true, track: null };
+  if (playingRes.status === 401) {
+    return { unauthorized: true, unavailable: false, track: null };
+  }
+  if (playingRes.status === 403) {
+    await logSpotifyForbidden("currently-playing", playingRes);
+    return { unauthorized: false, unavailable: true, track: null };
+  }
   if (playingRes.status === 200) {
     const data = await playingRes.json();
     const track = normalizeSpotifyItem(data?.item, false);
-    if (track?.name) return { unauthorized: false, track };
+    if (track?.name) return { unauthorized: false, unavailable: false, track };
   }
 
   const recentRes = await spotifyFetch(
     "https://api.spotify.com/v1/me/player/recently-played?limit=1",
     accessToken,
   );
-  if (recentRes.status === 401) return { unauthorized: true, track: null };
+  if (recentRes.status === 401) {
+    return { unauthorized: true, unavailable: false, track: null };
+  }
+  if (recentRes.status === 403) {
+    await logSpotifyForbidden("recently-played", recentRes);
+    return { unauthorized: false, unavailable: true, track: null };
+  }
   if (recentRes.ok) {
     const recentData = await recentRes.json();
     const track = normalizeSpotifyItem(recentData.items?.[0]?.track, true);
-    if (track?.name) return { unauthorized: false, track };
+    if (track?.name) return { unauthorized: false, unavailable: false, track };
   }
-  return { unauthorized: false, track: null };
+  return { unauthorized: false, unavailable: false, track: null };
 }
 
 export async function getSpotifyPlaybackForUser(
@@ -176,10 +204,11 @@ export async function getSpotifyPlaybackForUser(
   track: SpotifyTrack | null;
   token: string | null;
   needsReconnect: boolean;
+  unavailable: boolean;
 }> {
   let { token, needsReconnect } = await ensureSpotifyAccessToken(userId, user);
   if (!token) {
-    return { track: null, token: null, needsReconnect };
+    return { track: null, token: null, needsReconnect, unavailable: false };
   }
 
   let playback = await fetchSpotifyPlayback(token);
@@ -203,5 +232,6 @@ export async function getSpotifyPlaybackForUser(
     track: playback.unauthorized ? null : playback.track,
     token,
     needsReconnect,
+    unavailable: playback.unavailable,
   };
 }

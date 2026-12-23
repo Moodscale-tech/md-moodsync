@@ -24,21 +24,24 @@ export const getForecast: RouteHandler = async (request) => {
     const db = getSupabaseAdmin();
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-    const { data: snapshots } = await db
-      .from("mood_snapshots")
-      .select("*")
-      .eq("user_id", userId)
-      .gte("created_at", weekAgo)
-      .order("created_at", { ascending: true });
+    const [{ data: snapshots }, { data: checkins }] = await Promise.all([
+      db
+        .from("mood_snapshots")
+        .select("*")
+        .eq("user_id", userId)
+        .gte("created_at", weekAgo)
+        .order("created_at", { ascending: true }),
+      db
+        .from("mood_checkins")
+        .select("*")
+        .eq("user_id", userId)
+        .gte("created_at", weekAgo)
+        .order("created_at", { ascending: true }),
+    ]);
 
-    const { data: checkins } = await db
-      .from("mood_checkins")
-      .select("*")
-      .eq("user_id", userId)
-      .gte("created_at", weekAgo)
-      .order("created_at", { ascending: true });
-
+    // With no check-ins there is nothing personal to predict from.
     const hasGemini =
+      (checkins?.length ?? 0) > 0 &&
       process.env.GEMINI_API_KEY &&
       process.env.GEMINI_API_KEY !== "your_gemini_key";
 
@@ -66,7 +69,7 @@ export const getForecast: RouteHandler = async (request) => {
         ${new Date().toISOString()}
         `;
 
-        const response = await generateWithRetry(prompt, 3, 1500);
+        const response = await generateWithRetry(prompt, 1);
         const forecast = normalizeForecastItems(extractJson(response.text()));
 
         if (forecast) {

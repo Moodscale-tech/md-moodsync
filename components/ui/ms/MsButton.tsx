@@ -5,14 +5,14 @@ type Variant = "primary" | "secondary" | "ghost" | "inverted";
 type Size = "sm" | "md";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-ms-navy text-white hover:bg-ms-navy-dark shadow-[0_1px_2px_rgba(16,24,40,0.08)]",
-  secondary: "bg-ms-card text-ms-ink border border-ms-line-strong hover:border-ms-navy hover:text-ms-navy",
+  primary: "bg-ms-navy text-white hover:bg-ms-navy-dark dark:text-slate-900",
+  secondary: "bg-ms-card text-ms-ink border border-ms-line-strong hover:bg-ms-soft hover:text-ms-navy",
   ghost: "bg-transparent text-ms-ink2 hover:bg-ms-soft hover:text-ms-navy",
   inverted: "bg-white text-ms-navy hover:bg-ms-sky-soft",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-9 px-3.5 text-xs",
+  sm: "h-9 px-4 text-sm",
   md: "h-11 px-5 text-sm",
 };
 

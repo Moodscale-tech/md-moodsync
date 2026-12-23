@@ -46,11 +46,3 @@ export function formatMoodLabel(label?: string | null): string {
     .filter(Boolean)
     .join(", ");
 }
-
-/** Stable mood-match percentage for a friend pair (not random per render). */
-export function moodMatchPercent(id: string | number): number {
-  const s = String(id);
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100;
-  return 72 + (h % 23);
-}
